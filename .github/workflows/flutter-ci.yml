@@ -18,6 +18,8 @@ jobs:
         uses: subosito/flutter-action@v2
         with:
           channel: stable
+          # Keep CI on the toolchain verified by the last green notebook build.
+          flutter-version: '3.47.9'
           cache: true
 
       - name: Flutter version
@@ -61,6 +63,8 @@ jobs:
         uses: subosito/flutter-action@v2
         with:
           channel: stable
+          # Keep CI on the toolchain verified by the last green notebook build.
+          flutter-version: '3.47.9'
           cache: true
 
       - name: Install dependencies
@@ -94,6 +98,8 @@ jobs:
         uses: subosito/flutter-action@v2
         with:
           channel: stable
+          # Keep CI on the toolchain verified by the last green notebook build.
+          flutter-version: '3.47.9'
           cache: true
 
       - name: Install dependencies
@@ -113,6 +119,8 @@ jobs:
         uses: subosito/flutter-action@v2
         with:
           channel: stable
+          # Keep CI on the toolchain verified by the last green notebook build.
+          flutter-version: '3.47.9'
           cache: true
 
       - name: Install dependencies
