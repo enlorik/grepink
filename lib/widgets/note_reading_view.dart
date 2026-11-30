@@ -20,6 +20,7 @@ import '../theme/app_colors.dart';
 /// Passage edits are drafts; the notebook's explicit Save remains authoritative.
 class NoteReadingView extends StatefulWidget {
   final String content;
+  final ScrollController? scrollController;
   final bool editable;
   final ValueChanged<String>? onChanged;
   final SourcePageLoader? sourceLoader;
@@ -29,6 +30,7 @@ class NoteReadingView extends StatefulWidget {
   const NoteReadingView({
     super.key,
     required this.content,
+    this.scrollController,
     this.editable = false,
     this.onChanged,
     this.sourceLoader,
@@ -588,6 +590,7 @@ class _NoteReadingViewState extends State<NoteReadingView> {
           children: [
             Expanded(
               child: SingleChildScrollView(
+                controller: widget.scrollController,
                 padding: const EdgeInsets.fromLTRB(24, 12, 24, 64),
                 child: Center(
                   child: ConstrainedBox(
