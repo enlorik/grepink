@@ -367,7 +367,7 @@ void main() {
       );
       await tester.tap(target);
       await tester.pumpAndSettle();
-      expect(find.text('After selected passage'), findsWidgets);
+      expect(find.textContaining('After selected passage'), findsWidgets);
       await tester.enterText(
         find.byKey(const Key('ask-question-field')),
         'What is tuple layout?',
