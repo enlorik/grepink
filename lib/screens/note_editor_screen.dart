@@ -9,7 +9,8 @@ import '../widgets/evidence_workspace.dart';
 import '../services/source_page_loader.dart';
 import '../services/source_image_loader.dart';
 import '../services/note_addition.dart';
-import 'search_screen.dart';
+import '../widgets/inline_note_question.dart';
+import '../services/note_question_session.dart';
 import '../providers/notes_provider.dart';
 import '../services/database_service.dart';
 import '../theme/app_colors.dart';
@@ -48,7 +49,10 @@ class NoteEditorScreenState extends ConsumerState<NoteEditorScreen> {
   bool _asking = false;
   int _insertOffset = -1;
   final _evidence = EvidenceController();
-  final _researchKey = GlobalKey();
+  final _noteScroll = ScrollController();
+  var _questionSession = NoteQuestionSession();
+  var _questionKey = GlobalKey();
+  bool _loadingNote = false;
   List<GroundedAnswerCitation> _sources = [];
   String get _documentContent {
     final metadata = NoteSourceDocument.encode(_sources);
@@ -93,18 +97,30 @@ class NoteEditorScreenState extends ConsumerState<NoteEditorScreen> {
       _keywords = [];
       _showMetadata = false;
       _asking = false;
-      _loadNote();
+      _loadingNote = false;
+      _questionSession = NoteQuestionSession();
+      _questionKey = GlobalKey();
+      if (widget.noteId != null) _loadNote();
     }
   }
 
   Future<void> _loadNote() async {
+    final requestedId = widget.noteId;
+    if (requestedId == null) return;
+    _loadingNote = true;
     // Try provider first, fall back to database
     final candidates = (ref.read(notesProvider).valueOrNull ?? [])
         .where((n) => n.id == widget.noteId)
         .toList();
     Note? note = candidates.isEmpty ? null : candidates.first;
 
-    note ??= await DatabaseService.instance.getNoteById(widget.noteId!);
+    try {
+      note ??= await DatabaseService.instance.getNoteById(requestedId);
+    } finally {
+      if (mounted && widget.noteId == requestedId) {
+        setState(() => _loadingNote = false);
+      }
+    }
 
     if (note == null || !mounted || note.id != widget.noteId) return;
 
@@ -131,6 +147,8 @@ class NoteEditorScreenState extends ConsumerState<NoteEditorScreen> {
   }
 
   void _insertDraft(String markdown) {
+    final append = _insertOffset < 0;
+    final session = _questionSession;
     final byUrl = {
       for (final source in _sources)
         NoteSourceDocument.identity(source): source,
@@ -150,8 +168,20 @@ class NoteEditorScreenState extends ConsumerState<NoteEditorScreen> {
     _contentController.text = updated;
     setState(() {
       _showMetadata = false;
-      _asking = false;
     });
+    if (append) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted &&
+            identical(session, _questionSession) &&
+            _noteScroll.hasClients) {
+          _noteScroll.animateTo(
+            _noteScroll.position.maxScrollExtent,
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeOut,
+          );
+        }
+      });
+    }
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
         content: Text('Inserted into your draft; Save to keep it.'),
@@ -162,6 +192,7 @@ class NoteEditorScreenState extends ConsumerState<NoteEditorScreen> {
   @override
   void dispose() {
     _evidence.dispose();
+    _noteScroll.dispose();
     _titleController.dispose();
     _contentController.removeListener(_contentChanged);
     _contentController.dispose();
@@ -356,48 +387,76 @@ class NoteEditorScreenState extends ConsumerState<NoteEditorScreen> {
               Expanded(
                 child: LayoutBuilder(
                   builder: (context, constraints) {
-                    final compactResearch = constraints.maxHeight < 600;
+                    final compactResearch = constraints.maxHeight < 420;
+                    final session = _questionSession;
                     final note = ColoredBox(
                       key: const Key('original-note-document'),
                       color: AppColors.surface,
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(24, 8, 24, 4),
-                            child: Center(
-                              child: ConstrainedBox(
-                                constraints: const BoxConstraints(
-                                  maxWidth: 720,
+                          if (!compactResearch)
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(24, 8, 24, 4),
+                              child: Center(
+                                child: ConstrainedBox(
+                                  constraints: const BoxConstraints(
+                                    maxWidth: 720,
+                                  ),
+                                  child: _buildTitleField(),
                                 ),
-                                child: _buildTitleField(),
                               ),
                             ),
-                          ),
                           const Divider(
                             height: 1,
                             color: AppColors.dividerBorder,
                           ),
                           Expanded(
-                            child: NoteReadingView(
-                              content: _documentContent,
-                              editable: true,
-                              evidence: _evidence,
-                              onAddBelow: (offset) => setState(() {
-                                _insertOffset = offset;
-                                _asking = true;
-                              }),
-                              onChanged: (value) {
-                                _contentController.text =
-                                    NoteSourceDocument.withoutMetadata(
-                                      value,
-                                      trim: false,
-                                    );
-                                _contentChanged();
-                              },
-                            ),
+                            child: _loadingNote
+                                ? const Center(
+                                    child: CircularProgressIndicator(),
+                                  )
+                                : NoteReadingView(
+                                    content: _documentContent,
+                                    scrollController: _noteScroll,
+                                    editable: true,
+                                    evidence: _evidence,
+                                    onAddBelow: (offset) => setState(() {
+                                      _insertOffset = offset;
+                                      _asking = true;
+                                    }),
+                                    onChanged: (value) {
+                                      _contentController.text =
+                                          NoteSourceDocument.withoutMetadata(
+                                            value,
+                                            trim: false,
+                                          );
+                                      _contentChanged();
+                                    },
+                                  ),
                           ),
-                          if (_showMetadata)
+                          if (!_loadingNote)
+                            Offstage(
+                              offstage: !_asking,
+                              child: InlineNoteQuestion(
+                                key: _questionKey,
+                                session: session,
+                                compact: compactResearch,
+                                insertionLabel: _insertOffset < 0
+                                    ? 'End of note'
+                                    : 'After selected passage',
+                                onClose: () => setState(() => _asking = false),
+                                onAnswer: (markdown) {
+                                  if (!mounted ||
+                                      !identical(session, _questionSession)) {
+                                    return false;
+                                  }
+                                  _insertDraft(markdown);
+                                  return true;
+                                },
+                              ),
+                            ),
+                          if (_showMetadata && !compactResearch)
                             SizedBox(
                               height: 90,
                               child: SingleChildScrollView(
@@ -418,90 +477,11 @@ class NoteEditorScreenState extends ConsumerState<NoteEditorScreen> {
                         ],
                       ),
                     );
-                    // One shared inspector serves both note and answer, and stays
-                    // mounted while the question field receives focus.
-
-                    final questions = Column(
-                      key: const Key('research-workspace'),
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.all(12),
-                          child: Row(
-                            children: [
-                              const Expanded(child: Text('Research workspace')),
-                              IconButton(
-                                tooltip: 'Close questions',
-                                onPressed: () =>
-                                    setState(() => _asking = false),
-                                icon: const Icon(Icons.close),
-                              ),
-                            ],
-                          ),
-                        ),
-                        if (!compactResearch)
-                          Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 24,
-                              vertical: 8,
-                            ),
-                            child: DropdownButtonFormField<int>(
-                              key: ValueKey(
-                                'insert-$_insertOffset-${_contentController.text.length}',
-                              ),
-                              initialValue: _insertOffset,
-                              isExpanded: true,
-                              decoration: const InputDecoration(
-                                labelText: 'Insert reviewed answer',
-                                isDense: true,
-                                contentPadding: EdgeInsets.symmetric(
-                                  horizontal: 12,
-                                  vertical: 10,
-                                ),
-                              ),
-                              items: [
-                                if (_insertOffset >= 0 &&
-                                    !noteInsertionTargets(
-                                      _contentController.text,
-                                    ).any((t) => t.offset == _insertOffset))
-                                  DropdownMenuItem(
-                                    value: _insertOffset,
-                                    child: const Text('After selected passage'),
-                                  ),
-                                ...noteInsertionTargets(
-                                  _contentController.text,
-                                ).map(
-                                  (target) => DropdownMenuItem(
-                                    value: target.offset,
-                                    child: Text(
-                                      target.offset < 0
-                                          ? target.label
-                                          : 'After: ${target.label}',
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                              onChanged: (value) =>
-                                  setState(() => _insertOffset = value ?? -1),
-                            ),
-                          ),
-                        Expanded(
-                          child: SearchScreen(
-                            key: _researchKey,
-                            onInsertDraft: _insertDraft,
-                            evidence: _evidence,
-                          ),
-                        ),
-                      ],
-                    );
                     return ValueListenableBuilder<EvidenceSelection?>(
                       valueListenable: _evidence,
                       builder: (context, evidence, _) {
-                        final showEvidence = _asking || evidence != null;
-                        // Research owns the document area; there is never a
-                        // competing third column. Its draft target remains selected.
-                        final work = _asking ? questions : note;
-                        if (!showEvidence) return work;
+                        final showEvidence = evidence != null;
+                        final work = note;
                         final pane = EvidencePane(
                           controller: _evidence,
                           loader: widget.sourceLoader,
@@ -512,18 +492,22 @@ class NoteEditorScreenState extends ConsumerState<NoteEditorScreen> {
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
                                   Expanded(child: work),
-                                  SizedBox(width: 420, child: pane),
+                                  if (showEvidence)
+                                    SizedBox(width: 420, child: pane),
                                 ],
                               )
                             : Column(
                                 children: [
                                   Expanded(child: work),
-                                  SizedBox(
-                                    height: constraints.maxHeight < 540
-                                        ? 150
-                                        : 220,
-                                    child: pane,
-                                  ),
+                                  if (showEvidence)
+                                    SizedBox(
+                                      height: compactResearch
+                                          ? 80
+                                          : (constraints.maxHeight < 540
+                                                ? 120
+                                                : 220),
+                                      child: pane,
+                                    ),
                                 ],
                               );
                       },
@@ -564,7 +548,7 @@ class NoteEditorScreenState extends ConsumerState<NoteEditorScreen> {
               widget.noteId == null
                   ? 'New Note'
                   : (_asking
-                        ? 'Research · additions go into this note'
+                        ? 'Answers added to draft'
                         : (_hasChanges ? 'Unsaved changes' : 'Saved locally')),
               style: AppTextStyles.bodySmall,
               maxLines: 1,
@@ -579,10 +563,10 @@ class NoteEditorScreenState extends ConsumerState<NoteEditorScreen> {
           TextButton.icon(
             onPressed: () => setState(() => _asking = !_asking),
             icon: const Icon(Icons.add_comment_outlined),
-            label: Text(_asking ? 'Back to note' : 'Ask'),
+            label: Text(_asking ? 'Hide question' : 'Ask'),
           ),
           TextButton(
-            onPressed: _isSaving ? null : _save,
+            onPressed: _isSaving || _loadingNote ? null : _save,
             child: Text(
               _isSaving ? 'Saving…' : (_showSuccess ? 'Saved' : 'Save'),
             ),
@@ -595,6 +579,7 @@ class NoteEditorScreenState extends ConsumerState<NoteEditorScreen> {
   Widget _buildTitleField() {
     return TextField(
       controller: _titleController,
+      enabled: !_loadingNote,
       style: AppTextStyles.displayMedium,
       decoration: InputDecoration(
         hintText: 'Title',
