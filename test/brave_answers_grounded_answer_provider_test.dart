@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'package:grepink/services/note_question_session.dart';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:grepink/models/grounded_answer_provider_outcome.dart';
@@ -68,6 +69,32 @@ BraveAnswersGroundedAnswerProvider _provider(
 // ─── Tests ────────────────────────────────────────────────────────────────────
 
 void main() {
+  test(
+    'follow-up context uses the supported single user message protocol',
+    () async {
+      final session = NoteQuestionSession()
+        ..accept('Rust types?', 'Scalar and compound.', NoteQuestionMode.fresh);
+      final question = session.request(
+        'Which ones are fixed size?',
+        NoteQuestionMode.continuePrevious,
+      );
+      await _provider((request) async {
+        final payload =
+            jsonDecode((request as http.Request).body) as Map<String, dynamic>;
+        final messages = payload['messages'] as List;
+        expect(messages, hasLength(1));
+        expect(messages.single['role'], 'user');
+        expect(messages.single['content'], contains('Scalar and compound.'));
+        expect(
+          messages.single['content'],
+          contains('Current question: Which ones are fixed size?'),
+        );
+        expect(payload['enable_citations'], isTrue);
+        return _sseResponse(_buildSseBody(['Arrays.']));
+      }).fetchGroundedAnswer(question);
+    },
+  );
+
   group('BraveAnswersGroundedAnswerProvider', () {
     group('successful SSE responses', () {
       test(
