@@ -31,6 +31,7 @@ class _InlineNoteQuestionState extends ConsumerState<InlineNoteQuestion> {
   final _question = TextEditingController();
   NoteQuestionMode _mode = NoteQuestionMode.fresh;
   bool _busy = false;
+  bool _inserted = false;
   String? _error;
 
   @override
@@ -46,6 +47,7 @@ class _InlineNoteQuestionState extends ConsumerState<InlineNoteQuestion> {
     final mode = _mode;
     setState(() {
       _busy = true;
+      _inserted = false;
       _error = null;
     });
     try {
@@ -112,7 +114,10 @@ class _InlineNoteQuestionState extends ConsumerState<InlineNoteQuestion> {
       if (!widget.onAnswer(draft.markdownContent)) return;
       session.accept(question, answer.answerText, mode);
       if (_question.text.trim() == question) _question.clear();
-      setState(() => _mode = NoteQuestionMode.continuePrevious);
+      setState(() {
+        _mode = NoteQuestionMode.continuePrevious;
+        _inserted = true;
+      });
     } catch (_) {
       if (mounted && identical(session, widget.session)) {
         setState(
@@ -164,14 +169,19 @@ class _InlineNoteQuestionState extends ConsumerState<InlineNoteQuestion> {
             ),
           ],
         ),
-        if (!widget.compact)
+        if (!widget.compact || _inserted)
           Align(
             alignment: Alignment.centerLeft,
-            child: Text(
-              _mode == NoteQuestionMode.fresh
-                  ? '${widget.insertionLabel} · Added to draft; Save to keep'
-                  : 'Uses recent exchanges in this open note · Save to keep',
-              style: Theme.of(context).textTheme.bodySmall,
+            child: Semantics(
+              liveRegion: _inserted,
+              child: Text(
+                _inserted
+                    ? 'Inserted into your draft; Save to keep it.'
+                    : _mode == NoteQuestionMode.fresh
+                    ? '${widget.insertionLabel} · Added to draft; Save to keep'
+                    : 'Uses recent exchanges in this open note · Save to keep',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
             ),
           ),
         Row(

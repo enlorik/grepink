@@ -130,7 +130,9 @@ void main() {
       await tester.tap(find.text('Ask'));
       await tester.pumpAndSettle();
       await tester.enterText(field, 'What about arrays?');
-      await tester.tap(find.byKey(const Key('ask-note-button')));
+      final send = find.byKey(const Key('ask-note-button'));
+      expect(send.hitTestable(), findsOneWidget);
+      await tester.tap(send);
       await tester.pumpAndSettle();
       expect(
         answers.requests.last,

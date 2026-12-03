@@ -182,11 +182,6 @@ class NoteEditorScreenState extends ConsumerState<NoteEditorScreen> {
         }
       });
     }
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Inserted into your draft; Save to keep it.'),
-      ),
-    );
   }
 
   @override
@@ -501,11 +496,15 @@ class NoteEditorScreenState extends ConsumerState<NoteEditorScreen> {
                                   Expanded(child: work),
                                   if (showEvidence)
                                     SizedBox(
-                                      height: compactResearch
+                                      // Leave room for the source heading and
+                                      // first line of the quote above the keyboard.
+                                      height: constraints.maxHeight < 300
                                           ? 80
-                                          : (constraints.maxHeight < 540
-                                                ? 120
-                                                : 220),
+                                          : compactResearch
+                                          ? 104
+                                          : constraints.maxHeight < 540
+                                          ? 144
+                                          : 220,
                                       child: pane,
                                     ),
                                 ],
