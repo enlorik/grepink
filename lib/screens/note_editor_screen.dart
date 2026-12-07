@@ -48,6 +48,8 @@ class NoteEditorScreenState extends ConsumerState<NoteEditorScreen> {
   bool _showMetadata = false;
   bool _asking = false;
   int _insertOffset = -1;
+  int _highlightGeneration = 0;
+  NoteInsertHighlight? _highlight;
   final _evidence = EvidenceController();
   final _noteScroll = ScrollController();
   var _questionSession = NoteQuestionSession();
@@ -98,6 +100,7 @@ class NoteEditorScreenState extends ConsumerState<NoteEditorScreen> {
       _showMetadata = false;
       _asking = false;
       _loadingNote = false;
+      _highlight = null;
       _questionSession = NoteQuestionSession();
       _questionKey = GlobalKey();
       if (widget.noteId != null) _loadNote();
@@ -157,7 +160,7 @@ class NoteEditorScreenState extends ConsumerState<NoteEditorScreen> {
       byUrl[NoteSourceDocument.identity(source)] = source;
     }
     _sources = byUrl.values.toList();
-    final updated = insertNoteDraft(
+    final insertion = insertNoteDraftRange(
       _contentController.text,
       noteAdditionBody(markdown),
       _insertOffset,
@@ -165,9 +168,15 @@ class NoteEditorScreenState extends ConsumerState<NoteEditorScreen> {
     if (_titleController.text.trim().isEmpty) {
       _titleController.text = noteTopicTitle('', markdown);
     }
-    _contentController.text = updated;
+    _contentController.text = insertion.content;
+    _highlightGeneration++;
     setState(() {
       _showMetadata = false;
+      _highlight = NoteInsertHighlight(
+        insertion.start,
+        insertion.end,
+        _highlightGeneration,
+      );
     });
     if (append) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -416,6 +425,7 @@ class NoteEditorScreenState extends ConsumerState<NoteEditorScreen> {
                                     scrollController: _noteScroll,
                                     editable: true,
                                     evidence: _evidence,
+                                    highlight: _highlight,
                                     onAddBelow: (offset) => setState(() {
                                       _insertOffset = offset;
                                       _asking = true;
