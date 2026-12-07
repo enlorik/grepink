@@ -4,6 +4,7 @@ import '../models/claim_deduplication_result.dart';
 import '../models/claim_review_item.dart';
 import '../models/grounded_answer_provider_outcome.dart';
 import '../providers/claim_review_provider.dart';
+import '../providers/knowledge_ingestion_provider.dart';
 import '../services/note_question_session.dart';
 
 /// Generates directly into the open draft, never saving to the database.
@@ -78,27 +79,48 @@ class _InlineNoteQuestionState extends ConsumerState<InlineNoteQuestion> {
       }
       final answer = outcome.answer;
       final claims = ref.read(claimExtractionServiceProvider).extract(answer);
+      // Classify against local notes the same way the search/review flow
+      // does, so only genuinely-new or better-sourced claims auto-insert.
+      // Contradictions and uncertain matches need human review and have no
+      // review UI here, so they are dropped rather than silently inserted.
+      final localEvidence = await ref
+          .read(localEvidenceRetrieverProvider)
+          .retrieve(question);
+      if (!mounted || !identical(session, widget.session)) return;
+      final classified = await ref
+          .read(claimDeduplicationServiceProvider)
+          .classify(claims, localEvidence);
+      final novel = classified.where(
+        (r) =>
+            r.classification == ClaimNoveltyClassification.newClaim ||
+            r.classification == ClaimNoveltyClassification.betterSource,
+      );
       final draft = ref
           .read(selectedClaimsDraftBuilderProvider)
           .build(
             question: question,
             providerName: answer.providerName,
             citations: answer.citations,
-            selected: claims
+            selected: novel
                 .map(
-                  (claim) => ClaimReviewItem(
-                    id: claim.id,
-                    text: claim.text,
-                    sourceOrder: claim.order,
-                    classification: ClaimNoveltyClassification.newClaim,
-                    citationUrls: claim.citationUrls,
-                    citationTitles: claim.citationTitles,
-                    evidence: claim.evidence,
-                    evidenceMapped: claim.evidenceMapped,
-                    citationUncertain: claim.citationUncertain,
+                  (result) => ClaimReviewItem(
+                    id: result.claim.id,
+                    text: result.claim.text,
+                    sourceOrder: result.claim.order,
+                    classification: result.classification,
+                    citationUrls: result.citationUrls,
+                    citationTitles: result.claim.citationTitles,
+                    evidence: result.claim.evidence,
+                    evidenceMapped: result.claim.evidenceMapped,
+                    citationUncertain: result.claim.citationUncertain,
                     selectedByDefault: true,
-                    reason: '',
-                    matchedLocalEvidenceIds: const [],
+                    reason: result.reason,
+                    matchedLocalEvidenceIds: result.matchedLocalEvidence
+                        .map((e) => e.id)
+                        .toList(),
+                    matchedLocalEvidenceTitles: result.matchedLocalEvidence
+                        .map((e) => e.title)
+                        .toList(),
                     canBeSaved: true,
                   ),
                 )
@@ -106,8 +128,9 @@ class _InlineNoteQuestionState extends ConsumerState<InlineNoteQuestion> {
           );
       if (!draft.shouldSave) {
         setState(
-          () => _error =
-              'No readable answer was returned; your note is unchanged.',
+          () => _error = claims.isEmpty
+              ? 'No readable answer was returned; your note is unchanged.'
+              : 'Nothing new to add — this matches what\'s already in your note; your note is unchanged.',
         );
         return;
       }

@@ -1,7 +1,10 @@
 import 'dart:async';
+import 'package:grepink/models/evidence_item.dart';
 import 'package:grepink/models/grounded_answer_provider_outcome.dart';
 import 'package:grepink/services/grounded_answer_provider.dart';
+import 'package:grepink/services/local_evidence_retriever.dart';
 import 'package:grepink/providers/claim_review_provider.dart';
+import 'package:grepink/providers/knowledge_ingestion_provider.dart';
 import 'dart:io';
 import 'package:flutter/gestures.dart';
 import 'dart:ui' as ui;
@@ -45,6 +48,25 @@ final _notes = [
     embeddingPending: false,
   ),
 ];
+
+/// Returns local evidence whose content matches [content], so the real
+/// [TextSimilarityClaimDeduplicationService] classifies the next answer
+/// as already known regardless of which note is open.
+class _MatchingLocalEvidence implements LocalEvidenceRetriever {
+  final String content;
+  final String? sourceUrl;
+  _MatchingLocalEvidence(this.content, {this.sourceUrl});
+  @override
+  Future<List<EvidenceItem>> retrieve(String question) async => [
+    EvidenceItem(
+      id: 'local_match',
+      type: EvidenceType.localNote,
+      title: 'Existing note',
+      content: content,
+      sourceUrl: sourceUrl,
+    ),
+  ];
+}
 
 class _MemoryNotes extends NotesNotifier {
   _MemoryNotes(super.ref);
@@ -277,6 +299,52 @@ void main() {
     );
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'an answer that only restates existing notes is filtered out, not inserted',
+    (tester) async {
+      final answers = _Answers();
+      final container = ProviderContainer(
+        overrides: [
+          notesProvider.overrideWith((ref) => _MemoryNotes(ref)),
+          groundedAnswerProviderProvider.overrideWith((ref) async => answers),
+          // The answer's only sentence restates this local evidence, so the
+          // novelty filter should classify it alreadyKnown and drop it.
+          localEvidenceRetrieverProvider.overrideWith(
+            (ref) => _MatchingLocalEvidence(
+              '## Tuples\n\nA tuple keeps the order of its fields.',
+              sourceUrl: 'https://example.com/layout',
+            ),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const MaterialApp(
+            home: NoteEditorScreen(noteId: 'two', embedded: true),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Ask'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('ask-question-field')),
+        'What is a tuple?',
+      );
+      await tester.tap(find.byKey(const Key('ask-note-button')));
+      await tester.pumpAndSettle();
+      expect(answers.requests.single, 'What is a tuple?');
+      expect(
+        tester.widget<NoteReadingView>(find.byType(NoteReadingView)).content,
+        isNot(contains('A tuple keeps')),
+      );
+      expect(find.textContaining('Nothing new to add'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   for (final width in [430.0, 900.0]) {
     testWidgets(
