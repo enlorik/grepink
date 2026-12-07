@@ -222,11 +222,32 @@ List<NoteInsertionTarget> noteInsertionTargets(String content) {
   return [const NoteInsertionTarget('End of note', -1), ...result];
 }
 
-String insertNoteDraft(String content, String draft, int offset) {
-  final at = offset < 0 ? content.length : offset.clamp(0, content.length);
-  return [
-    content.substring(0, at).trimRight(),
-    draft.trim(),
-    content.substring(at).trimLeft(),
-  ].where((s) => s.isNotEmpty).join('\n\n');
+/// The result of splicing a draft into a note, plus the exact character
+/// range the draft landed at so callers can call out what just changed.
+class NoteInsertionResult {
+  final String content;
+  final int start;
+  final int end;
+  const NoteInsertionResult(this.content, this.start, this.end);
 }
+
+NoteInsertionResult insertNoteDraftRange(
+  String content,
+  String draft,
+  int offset,
+) {
+  final at = offset < 0 ? content.length : offset.clamp(0, content.length);
+  final before = content.substring(0, at).trimRight();
+  final body = draft.trim();
+  final after = content.substring(at).trimLeft();
+  final joined = [
+    before,
+    body,
+    after,
+  ].where((s) => s.isNotEmpty).join('\n\n');
+  final start = before.isEmpty ? 0 : before.length + 2;
+  return NoteInsertionResult(joined, start, start + body.length);
+}
+
+String insertNoteDraft(String content, String draft, int offset) =>
+    insertNoteDraftRange(content, draft, offset).content;

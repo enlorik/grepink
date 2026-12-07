@@ -16,6 +16,16 @@ import 'evidence_workspace.dart';
 import '../services/note_source_document.dart';
 import '../theme/app_colors.dart';
 
+/// A source range that just landed in the document, paired with a
+/// [generation] token so the same range inserted twice still re-triggers
+/// the fade-in highlight instead of being treated as unchanged.
+class NoteInsertHighlight {
+  final int start;
+  final int end;
+  final int generation;
+  const NoteInsertHighlight(this.start, this.end, this.generation);
+}
+
 /// A document and its evidence occupy their own layout bounds, never an overlay.
 /// Passage edits are drafts; the notebook's explicit Save remains authoritative.
 class NoteReadingView extends StatefulWidget {
@@ -27,6 +37,7 @@ class NoteReadingView extends StatefulWidget {
   final SourceImageLoader? imageLoader;
   final EvidenceController? evidence;
   final ValueChanged<int>? onAddBelow;
+  final NoteInsertHighlight? highlight;
   const NoteReadingView({
     super.key,
     required this.content,
@@ -37,6 +48,7 @@ class NoteReadingView extends StatefulWidget {
     this.imageLoader,
     this.evidence,
     this.onAddBelow,
+    this.highlight,
   });
   @override
   State<NoteReadingView> createState() => _NoteReadingViewState();
@@ -394,7 +406,13 @@ class _NoteReadingViewState extends State<NoteReadingView> {
         ],
       );
     }
-    return MouseRegion(
+    final highlight = widget.highlight;
+    final highlighted =
+        !editing &&
+        highlight != null &&
+        block.start < highlight.end &&
+        block.end > highlight.start;
+    final passage = MouseRegion(
       onEnter: (event) {
         if (event.kind == PointerDeviceKind.mouse && mounted) {
           setState(() {
@@ -437,6 +455,14 @@ class _NoteReadingViewState extends State<NoteReadingView> {
         ),
       ),
     );
+    return highlighted
+        ? _InsertHighlightFade(
+            key: ValueKey(
+              'note-passage-highlight-${highlight.generation}-${block.start}',
+            ),
+            child: passage,
+          )
+        : passage;
   }
 
   Widget _inspector() {
@@ -645,6 +671,31 @@ class _NoteReadingViewState extends State<NoteReadingView> {
                 ),
         );
       },
+    );
+  }
+}
+
+/// Fades a soft accent background out behind a just-inserted passage once,
+/// driven entirely by this widget's key: a new key (new generation) restarts
+/// the fade; an unchanged key lets [TweenAnimationBuilder] stay settled at 0.
+class _InsertHighlightFade extends StatelessWidget {
+  final Widget child;
+  const _InsertHighlightFade({super.key, required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 1.0, end: 0.0),
+      duration: const Duration(milliseconds: 1400),
+      curve: Curves.easeOut,
+      builder: (context, value, child) => DecoratedBox(
+        decoration: BoxDecoration(
+          color: AppColors.primaryAccent.withValues(alpha: value * .35),
+          borderRadius: BorderRadius.circular(6),
+        ),
+        child: child,
+      ),
+      child: child,
     );
   }
 }

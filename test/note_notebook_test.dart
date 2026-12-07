@@ -346,6 +346,110 @@ void main() {
     },
   );
 
+  testWidgets(
+    'a freshly inserted answer is highlighted, then the highlight fades out',
+    (tester) async {
+      final output = Platform.environment['GREPINK_LAYOUT_PREVIEW'];
+      if (output != null) {
+        await tester.runAsync(() async {
+          final inter = ByteData.sublistView(
+            await File(
+              Platform.environment['GREPINK_PREVIEW_FONT']!,
+            ).readAsBytes(),
+          );
+          for (final family in {
+            'Inter',
+            AppTextStyles.displayMedium.fontFamily!,
+            AppTextStyles.titleLarge.fontFamily!,
+            AppTextStyles.titleMedium.fontFamily!,
+            AppTextStyles.bodyLarge.fontFamily!,
+            AppTextStyles.bodyMedium.fontFamily!,
+            AppTextStyles.bodySmall.fontFamily!,
+            AppTextStyles.excerptSource.fontFamily!,
+          }) {
+            await (FontLoader(family)..addFont(Future.value(inter))).load();
+          }
+        });
+      }
+      final capture = GlobalKey();
+      final answers = _Answers();
+      await tester.pumpWidget(
+        RepaintBoundary(
+          key: capture,
+          child: ProviderScope(
+            overrides: [
+              notesProvider.overrideWith((ref) => _MemoryNotes(ref)),
+              groundedAnswerProviderProvider.overrideWith(
+                (ref) async => answers,
+              ),
+            ],
+            child: const MaterialApp(
+              home: NoteEditorScreen(noteId: 'two', embedded: true),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Ask'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('ask-question-field')),
+        'What is a tuple?',
+      );
+      await tester.tap(find.byKey(const Key('ask-note-button')));
+      await tester.pump();
+      await tester.pump();
+
+      bool highlightedNow() => tester
+          .widgetList<DecoratedBox>(find.byType(DecoratedBox))
+          .map((box) => box.decoration)
+          .whereType<BoxDecoration>()
+          .map((d) => d.color)
+          .whereType<Color>()
+          .any(
+            (color) =>
+                color.a > 0 &&
+                color.r == AppColors.primaryAccent.r &&
+                color.g == AppColors.primaryAccent.g &&
+                color.b == AppColors.primaryAccent.b,
+          );
+
+      expect(
+        highlightedNow(),
+        isTrue,
+        reason: 'inserted passage should glow right after insertion',
+      );
+      if (output != null) {
+        final boundary =
+            capture.currentContext!.findRenderObject()!
+                as RenderRepaintBoundary;
+        Future<void> capturePreview(String filename) async {
+          await tester.runAsync(() async {
+            final image = await boundary.toImage(pixelRatio: 1);
+            final bytes = await image.toByteData(
+              format: ui.ImageByteFormat.png,
+            );
+            final file = File('${File(output).parent.path}/$filename');
+            await file.parent.create(recursive: true);
+            await file.writeAsBytes(bytes!.buffer.asUint8List());
+            image.dispose();
+          });
+        }
+
+        await capturePreview('insert-highlight-peak.png');
+        await tester.pump(const Duration(milliseconds: 700));
+        await capturePreview('insert-highlight-mid-fade.png');
+      }
+      await tester.pump(const Duration(milliseconds: 1500));
+      expect(
+        highlightedNow(),
+        isFalse,
+        reason: 'the glow should have fully faded out by now',
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   for (final width in [430.0, 900.0]) {
     testWidgets(
       'research and evidence stay usable at width $width with the keyboard open',

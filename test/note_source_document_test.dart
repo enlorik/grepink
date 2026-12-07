@@ -72,6 +72,23 @@ void main() {
         contains('One\n\nNEW\n\n## More'));
     expect(insertNoteDraft(content, 'NEW', -1), endsWith('Two\n\nNEW'));
   });
+  test('insertNoteDraftRange reports the exact span the draft landed at', () {
+    const content = '# Types\n\nOld';
+    final appended = insertNoteDraftRange(content, 'NEW body', -1);
+    expect(appended.content, '# Types\n\nOld\n\nNEW body');
+    expect(
+      appended.content.substring(appended.start, appended.end),
+      'NEW body',
+    );
+    final targets = noteInsertionTargets(content);
+    final midOffset = targets.firstWhere((t) => t.label == 'Types').offset;
+    final mid = insertNoteDraftRange(content, 'Mid body', midOffset);
+    expect(
+      mid.content.substring(mid.start, mid.end),
+      'Mid body',
+    );
+    expect(insertNoteDraft(content, 'Mid body', midOffset), mid.content);
+  });
   test('headings inside code never become insertion targets', () {
     final targets = noteInsertionTargets('# Real\n```\n## code\n```\n## Next');
     expect(targets.map((t) => t.label), ['End of note', 'Real', 'Next']);
