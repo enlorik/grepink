@@ -13,6 +13,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:grepink/models/grounded_answer.dart';
 import 'package:grepink/models/note.dart';
 import 'package:grepink/theme/app_text_styles.dart';
@@ -113,6 +114,12 @@ class _Answers implements GroundedAnswerProvider {
 }
 
 void main() {
+  // AppTextStyles resolves through GoogleFonts.inter(...); the test binding
+  // fakes every HTTP request to a 400, so without this a background fetch
+  // can reject mid-suite and get blamed on whichever test is current. See
+  // https://github.com/flutter/packages/blob/main/packages/google_fonts/example/test
+  GoogleFonts.config.allowRuntimeFetching = false;
+
   testWidgets(
     'inline answers continue, start fresh, and retain history when hidden',
     (tester) async {
@@ -349,43 +356,17 @@ void main() {
   testWidgets(
     'a freshly inserted answer is highlighted, then the highlight fades out',
     (tester) async {
-      final output = Platform.environment['GREPINK_LAYOUT_PREVIEW'];
-      if (output != null) {
-        await tester.runAsync(() async {
-          final inter = ByteData.sublistView(
-            await File(
-              Platform.environment['GREPINK_PREVIEW_FONT']!,
-            ).readAsBytes(),
-          );
-          for (final family in {
-            'Inter',
-            AppTextStyles.displayMedium.fontFamily!,
-            AppTextStyles.titleLarge.fontFamily!,
-            AppTextStyles.titleMedium.fontFamily!,
-            AppTextStyles.bodyLarge.fontFamily!,
-            AppTextStyles.bodyMedium.fontFamily!,
-            AppTextStyles.bodySmall.fontFamily!,
-            AppTextStyles.excerptSource.fontFamily!,
-          }) {
-            await (FontLoader(family)..addFont(Future.value(inter))).load();
-          }
-        });
-      }
-      final capture = GlobalKey();
       final answers = _Answers();
       await tester.pumpWidget(
-        RepaintBoundary(
-          key: capture,
-          child: ProviderScope(
-            overrides: [
-              notesProvider.overrideWith((ref) => _MemoryNotes(ref)),
-              groundedAnswerProviderProvider.overrideWith(
-                (ref) async => answers,
-              ),
-            ],
-            child: const MaterialApp(
-              home: NoteEditorScreen(noteId: 'two', embedded: true),
+        ProviderScope(
+          overrides: [
+            notesProvider.overrideWith((ref) => _MemoryNotes(ref)),
+            groundedAnswerProviderProvider.overrideWith(
+              (ref) async => answers,
             ),
+          ],
+          child: const MaterialApp(
+            home: NoteEditorScreen(noteId: 'two', embedded: true),
           ),
         ),
       );
@@ -419,27 +400,6 @@ void main() {
         isTrue,
         reason: 'inserted passage should glow right after insertion',
       );
-      if (output != null) {
-        final boundary =
-            capture.currentContext!.findRenderObject()!
-                as RenderRepaintBoundary;
-        Future<void> capturePreview(String filename) async {
-          await tester.runAsync(() async {
-            final image = await boundary.toImage(pixelRatio: 1);
-            final bytes = await image.toByteData(
-              format: ui.ImageByteFormat.png,
-            );
-            final file = File('${File(output).parent.path}/$filename');
-            await file.parent.create(recursive: true);
-            await file.writeAsBytes(bytes!.buffer.asUint8List());
-            image.dispose();
-          });
-        }
-
-        await capturePreview('insert-highlight-peak.png');
-        await tester.pump(const Duration(milliseconds: 700));
-        await capturePreview('insert-highlight-mid-fade.png');
-      }
       await tester.pump(const Duration(milliseconds: 1500));
       expect(
         highlightedNow(),
