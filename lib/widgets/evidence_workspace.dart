@@ -170,7 +170,7 @@ class EvidencePane extends StatelessWidget {
                                 const Text(
                                   'Source link · sentence attribution unavailable',
                                   style: TextStyle(
-                                    fontSize: 11,
+                                    fontSize: 13,
                                     color: AppColors.secondaryText,
                                   ),
                                 ),

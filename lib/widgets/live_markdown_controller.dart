@@ -56,10 +56,10 @@ class LiveMarkdownController extends TextEditingController {
     if (headingMatch != null) {
       final level = headingMatch.group(1)!.length;
       final size = switch (level) {
-        1 => 24.0,
-        2 => 20.0,
-        3 => 17.0,
-        _ => 16.0,
+        1 => 26.0,
+        2 => 22.0,
+        3 => 19.0,
+        _ => 18.0,
       };
       lineBase = base.copyWith(
         fontSize: size,
@@ -141,7 +141,7 @@ class LiveMarkdownController extends TextEditingController {
           TextSpan(
             text: ']($linkUrl)',
             style: hiddenOrShown(
-              dim.copyWith(fontFamily: 'monospace', fontSize: 12),
+              dim.copyWith(fontFamily: 'monospace', fontSize: 14),
               reveal,
             ),
           ),

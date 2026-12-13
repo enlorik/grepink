@@ -59,7 +59,7 @@ class _ContinuousClaimsTextState extends State<ContinuousClaimsText> {
   TextStyle _style(ClaimReviewItem item) {
     final theme = Theme.of(context);
     return theme.textTheme.bodyLarge!.copyWith(
-      fontSize: 15,
+      fontSize: 17,
       height: 1.45,
       letterSpacing: 0,
       decoration: widget.selectedIds.contains(item.id)
@@ -119,7 +119,7 @@ class _ContinuousClaimsTextState extends State<ContinuousClaimsText> {
         next = next.copyWith(
           fontFamily: 'Consolas',
           fontFamilyFallback: const ['Menlo', 'Courier New', 'monospace'],
-          fontSize: 14,
+          fontSize: 16,
           backgroundColor: Theme.of(context).colorScheme.onSurface.withAlpha(8),
         );
       }
@@ -200,7 +200,7 @@ class _ContinuousClaimsTextState extends State<ContinuousClaimsText> {
             item,
             nodes,
             style: _style(item).copyWith(
-              fontSize: level <= 2 ? 22 : 18,
+              fontSize: level <= 2 ? 24 : 20,
               height: 1.3,
               fontWeight: FontWeight.w600,
               letterSpacing: -0.2,
@@ -325,7 +325,7 @@ class _ContinuousClaimsTextState extends State<ContinuousClaimsText> {
                                     (row.children![i] as md.Element).children ??
                                         <md.Node>[],
                                     style: _style(item).copyWith(
-                                      fontSize: 14,
+                                      fontSize: 16,
                                       fontWeight:
                                           (row.children![i] as md.Element)
                                                   .tag ==
@@ -361,7 +361,7 @@ class _ContinuousClaimsTextState extends State<ContinuousClaimsText> {
             TextSpan(children: paragraph),
             style: Theme.of(
               context,
-            ).textTheme.bodyLarge!.copyWith(fontSize: 15, height: 1.6),
+            ).textTheme.bodyLarge!.copyWith(fontSize: 17, height: 1.6),
           ),
         ),
       );
