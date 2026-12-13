@@ -18,23 +18,37 @@ String noteTopicTitle(String question, String markdown) {
           }.contains(headingText.toLowerCase())
       ? headingText
       : question.trim();
-  topic = topic.replaceFirst(
-    RegExp(
-      r'^(?:(?:what|who)\s+(?:is|are)|(?:please\s+)?(?:explain|describe|tell me about)|how\s+(?:does|do))\s+',
-      caseSensitive: false,
-    ),
-    '',
+  // Conversational openers get stacked ("Can you please explain...",
+  // "I'd like to know how..."), so strip in a loop rather than once.
+  final openers = RegExp(
+    r'^(?:'
+    r'(?:please\s+)?(?:can|could|would)\s+you\s+(?:please\s+)?'
+    r'(?:explain|describe|tell\s+me\s+about|tell\s+me|help\s+me\s+understand)'
+    r'|(?:please\s+)?(?:explain|describe|tell\s+me\s+about|tell\s+me|help\s+me\s+understand)'
+    r"|i(?:'d|\s+would)?\s+(?:like|want|need)\s+to\s+(?:know|understand)"
+    r'|(?:what|who)\s+(?:is|are)'
+    r'|how\s+(?:does|do|can|could)'
+    r'|why\s+(?:does|do|is|are)'
+    r'|what|who|why'
+    r')\s+',
+    caseSensitive: false,
   );
-  topic = topic.replaceFirst(
-    RegExp(r'^(?:what|who|why)\s+', caseSensitive: false),
-    '',
-  );
+  for (var i = 0; i < 3; i++) {
+    final stripped = topic.replaceFirst(openers, '');
+    if (stripped == topic) break;
+    topic = stripped;
+  }
   topic = topic.replaceFirst(RegExp(r'\s+work\??$', caseSensitive: false), '');
   topic = topic
       .replaceAll(RegExp(r'[?*_`#]'), '')
       .replaceAll(RegExp(r'\s+'), ' ')
       .trim();
   if (topic.isEmpty) return 'Research notes';
+  // A made-up summary title reads as a short label, not the rest of a
+  // sentence - keep only the first handful of words regardless of how the
+  // question was phrased.
+  final words = topic.split(' ');
+  if (words.length > 7) topic = '${words.take(7).join(' ')}…';
   topic = '${topic[0].toUpperCase()}${topic.substring(1)}';
   return topic.length > 72 ? '${topic.substring(0, 69)}…' : topic;
 }
