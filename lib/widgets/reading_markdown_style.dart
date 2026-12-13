@@ -8,7 +8,7 @@ MarkdownStyleSheet readingMarkdownStyle(
 }) {
   final theme = Theme.of(context);
   final body = theme.textTheme.bodyLarge!.copyWith(
-    fontSize: compact ? 14 : 15,
+    fontSize: compact ? 16 : 17,
     height: 1.45,
     letterSpacing: 0,
     color: theme.colorScheme.onSurface,
@@ -21,17 +21,17 @@ MarkdownStyleSheet readingMarkdownStyle(
   );
   return MarkdownStyleSheet.fromTheme(theme).copyWith(
     p: body,
-    h1: heading(compact ? 18 : 24),
-    h2: heading(compact ? 16 : 20),
-    h3: heading(compact ? 15 : 17),
-    h4: heading(16),
-    h5: heading(15),
-    h6: heading(14),
+    h1: heading(compact ? 20 : 26),
+    h2: heading(compact ? 18 : 22),
+    h3: heading(compact ? 17 : 19),
+    h4: heading(18),
+    h5: heading(17),
+    h6: heading(16),
     strong: const TextStyle(fontWeight: FontWeight.w600),
     blockSpacing: 8,
     listBullet: body,
     listIndent: 22,
-    code: body.copyWith(fontFamily: 'monospace', fontSize: compact ? 12 : 14),
+    code: body.copyWith(fontFamily: 'monospace', fontSize: compact ? 14 : 16),
     codeblockPadding: const EdgeInsets.all(12),
     codeblockDecoration: BoxDecoration(
       color: theme.colorScheme.surfaceContainerLow,

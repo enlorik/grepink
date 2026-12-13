@@ -568,13 +568,13 @@ class _SourceWorkspacePlaceholder extends StatelessWidget {
         SizedBox(height: 12),
         Text(
           'Sources',
-          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+          style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
         ),
         SizedBox(height: 6),
         Text(
           'Hover a sentence or use its Sources button to read references here.',
           style: TextStyle(
-            fontSize: 14,
+            fontSize: 16,
             height: 1.5,
             color: AppColors.secondaryText,
           ),

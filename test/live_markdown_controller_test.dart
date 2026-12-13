@@ -112,7 +112,7 @@ void main() {
           (s) => (s as TextSpan).text!.contains('Compound'),
         ) as TextSpan;
         expect(bodySpan.style!.fontWeight, FontWeight.w600);
-        expect(bodySpan.style!.fontSize, 20.0);
+        expect(bodySpan.style!.fontSize, 22.0);
         return const SizedBox();
       }),
     );

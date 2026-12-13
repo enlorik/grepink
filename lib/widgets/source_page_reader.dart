@@ -140,7 +140,7 @@ class _SourcePageReaderState extends State<SourcePageReader> {
           maxLines: widget.compact ? 1 : 3,
           overflow: TextOverflow.ellipsis,
           style: TextStyle(
-            fontSize: widget.compact ? 14 : 19,
+            fontSize: widget.compact ? 16 : 21,
             fontWeight: FontWeight.w600,
             height: 1.3,
             letterSpacing: -.3,
@@ -253,11 +253,11 @@ class _SourcePageReaderState extends State<SourcePageReader> {
               childrenPadding: const EdgeInsets.only(bottom: 12),
               title: const Text(
                 'Read article context',
-                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500),
               ),
               subtitle: const Text(
                 'Reader view · original site styling omitted',
-                style: TextStyle(fontSize: 11),
+                style: TextStyle(fontSize: 13),
               ),
               children: [
                 if (index != null && hasQuote)
@@ -292,7 +292,7 @@ class _SourcePageReaderState extends State<SourcePageReader> {
               icon: const Icon(Icons.link, size: 14),
               label: const Text(
                 'Copy link to cited text',
-                style: TextStyle(fontSize: 12),
+                style: TextStyle(fontSize: 14),
               ),
             ),
           ),

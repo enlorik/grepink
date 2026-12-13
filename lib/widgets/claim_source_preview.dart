@@ -274,7 +274,7 @@ class ClaimSourcePreviewPane extends StatelessWidget {
             ],
             const Text(
               'Website reader; scripts and images are omitted. Saved excerpts remain available offline.',
-              style: TextStyle(fontSize: 12),
+              style: TextStyle(fontSize: 14),
             ),
           ],
         ),
