@@ -34,6 +34,21 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^4.0.0
+  msix: ^3.18.0
 
 flutter:
   uses-material-design: true
+
+# CI signs with a persistent certificate passed via --certificate-path/
+# --certificate-password CLI flags (see .github/workflows/flutter-ci.yml);
+# without those, msix:create falls back to its own ephemeral test
+# certificate, which is fine for a local/manual build but would break
+# auto-update trust between CI releases if used there.
+msix_config:
+  display_name: Grepink
+  publisher_display_name: enlorik
+  identity_name: com.enlorik.grepink
+  publisher: CN=enlorik
+  msix_version: 2.1.0.0
+  logo_path: assets/windows/msix_logo.png
+  capabilities: internetClient

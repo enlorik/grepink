@@ -140,6 +140,44 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+      - name: Set MSIX version for this build
+        shell: bash
+        run: |
+          set -euo pipefail
+          base=$(grep '^  msix_version:' pubspec.yaml | sed 's/.*: //' | cut -d. -f1-3)
+          sed -i "s/^  msix_version:.*/  msix_version: ${base}.${GITHUB_RUN_NUMBER}/" pubspec.yaml
+
+      - name: Decode MSIX signing certificate
+        shell: bash
+        env:
+          MSIX_CERTIFICATE_BASE64: ${{ secrets.MSIX_CERTIFICATE_BASE64 }}
+        run: |
+          set -euo pipefail
+          echo "$MSIX_CERTIFICATE_BASE64" | base64 --decode > "$RUNNER_TEMP/grepink_msix.pfx"
+
+      - name: Create signed MSIX package
+        shell: pwsh
+        env:
+          MSIX_CERTIFICATE_PASSWORD: ${{ secrets.MSIX_CERTIFICATE_PASSWORD }}
+        run: |
+          # Let msix:create run its own internal `flutter build windows` rather
+          # than reusing the earlier build step's output - the package's
+          # documented default input path (build\windows\runner\) doesn't match
+          # this Flutter version's actual x64-specific output directory, and
+          # --output-path avoids relying on where it decides to place the result.
+          dart run msix:create `
+            --certificate-path "$env:RUNNER_TEMP\grepink_msix.pfx" `
+            --certificate-password "$env:MSIX_CERTIFICATE_PASSWORD" `
+            --output-path "$env:RUNNER_TEMP\msix-output"
+
+      - name: Save signed MSIX package
+        uses: actions/upload-artifact@v4
+        with:
+          name: grepink-windows-msix
+          path: ${{ runner.temp }}\msix-output\*.msix
+          if-no-files-found: error
+          retention-days: 14
+
   server:
     runs-on: ubuntu-latest
 
@@ -250,3 +288,87 @@ jobs:
             --title "Grepink preview ${GITHUB_RUN_NUMBER} — Windows and Android" \
             --notes-file release/NOTES.md \
             --prerelease
+
+  publish-windows-msix:
+    name: Publish self-updating Windows MSIX
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [analyze-and-test, compile-windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download signed MSIX package
+        uses: actions/download-artifact@v4
+        with:
+          name: grepink-windows-msix
+          path: downloads/msix
+
+      - name: Build and publish the rolling windows-latest release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          # A fixed, never-renamed tag so the .appinstaller URL Windows polls
+          # never changes; only the assets inside it are replaced each build.
+          tag="windows-latest"
+          msix_file=$(ls downloads/msix/*.msix)
+          msix_name=$(basename "$msix_file")
+          base=$(grep '^  msix_version:' pubspec.yaml | sed 's/.*: //' | cut -d. -f1-3)
+          version="${base}.${GITHUB_RUN_NUMBER}"
+          download_base="https://github.com/${GH_REPO}/releases/download/${tag}"
+
+          mkdir -p release
+          cp "$msix_file" "release/${msix_name}"
+          cat > "release/Grepink.appinstaller" <<EOF
+          <?xml version="1.0" encoding="utf-8"?>
+          <AppInstaller
+              Uri="${download_base}/Grepink.appinstaller"
+              Version="${version}"
+              xmlns="http://schemas.microsoft.com/appx/appinstaller/2021">
+            <MainBundle
+                Name="com.enlorik.grepink"
+                Version="${version}"
+                Publisher="CN=enlorik"
+                Uri="${download_base}/${msix_name}" />
+            <UpdateSettings>
+              <OnLaunch HoursBetweenUpdateChecks="6" />
+            </UpdateSettings>
+          </AppInstaller>
+          EOF
+          (cd release && sha256sum "${msix_name}" Grepink.appinstaller > SHA256SUMS.txt)
+          cat > NOTES.md <<EOF
+          Rolling Windows release for self-updating installs via **Grepink.appinstaller**.
+
+          **First-time install:** download **Grepink.appinstaller** and double-click it (not the .msix) - this is what registers the app for automatic background updates via Windows App Installer. The .msix is also here for inspection, but installing it directly skips auto-update registration.
+
+          This signing certificate is self-signed, not from a public CA - Windows will ask you to trust it on first install. It is the same certificate on every release, so that one-time trust carries forward to future auto-updates.
+
+          Source commit: ${GITHUB_SHA}
+          EOF
+
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" \
+              "release/${msix_name}" \
+              release/Grepink.appinstaller \
+              release/SHA256SUMS.txt \
+              --clobber
+            gh release edit "$tag" \
+              --target "$GITHUB_SHA" \
+              --title "Grepink for Windows (auto-updating, build ${GITHUB_RUN_NUMBER})" \
+              --notes-file NOTES.md
+          else
+            gh release create "$tag" \
+              "release/${msix_name}" \
+              release/Grepink.appinstaller \
+              release/SHA256SUMS.txt \
+              --target "$GITHUB_SHA" \
+              --title "Grepink for Windows (auto-updating, build ${GITHUB_RUN_NUMBER})" \
+              --notes-file NOTES.md \
+              --prerelease
+          fi
