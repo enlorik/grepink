@@ -11,6 +11,7 @@ import '../services/source_page_loader.dart';
 import 'source_page_reader.dart';
 import 'source_figure.dart';
 import '../services/source_image_loader.dart';
+import 'live_markdown_controller.dart';
 import 'reading_markdown_style.dart';
 import 'evidence_workspace.dart';
 import '../services/note_source_document.dart';
@@ -56,7 +57,7 @@ class NoteReadingView extends StatefulWidget {
 
 class _NoteReadingViewState extends State<NoteReadingView> {
   final _sourceScroll = ScrollController();
-  final _editor = TextEditingController();
+  final _editor = LiveMarkdownController();
   final _editorFocus = FocusNode();
   String _editPrefix = '', _editLinks = '', _passageText = '';
   int _editGeneration = 0;
