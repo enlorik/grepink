@@ -141,6 +141,7 @@ jobs:
           retention-days: 14
 
       - name: Set MSIX version for this build
+        if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
         shell: bash
         run: |
           set -euo pipefail
@@ -148,14 +149,17 @@ jobs:
           sed -i "s/^  msix_version:.*/  msix_version: ${base}.${GITHUB_RUN_NUMBER}/" pubspec.yaml
 
       - name: Decode MSIX signing certificate
+        if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
         shell: bash
         env:
           MSIX_CERTIFICATE_BASE64: ${{ secrets.MSIX_CERTIFICATE_BASE64 }}
         run: |
           set -euo pipefail
-          echo "$MSIX_CERTIFICATE_BASE64" | base64 --decode > "$RUNNER_TEMP/grepink_msix.pfx"
+          test -n "$MSIX_CERTIFICATE_BASE64"
+          printf %s "$MSIX_CERTIFICATE_BASE64" | base64 --decode > "$RUNNER_TEMP/grepink_msix.pfx"
 
       - name: Create signed MSIX package
+        if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
         shell: pwsh
         env:
           MSIX_CERTIFICATE_PASSWORD: ${{ secrets.MSIX_CERTIFICATE_PASSWORD }}
@@ -165,16 +169,29 @@ jobs:
           # documented default input path (build\windows\runner\) doesn't match
           # this Flutter version's actual x64-specific output directory, and
           # --output-path avoids relying on where it decides to place the result.
+          if ([string]::IsNullOrEmpty($env:MSIX_CERTIFICATE_PASSWORD)) { throw "Missing MSIX certificate password" }
           dart run msix:create `
+            --install-certificate false `
             --certificate-path "$env:RUNNER_TEMP\grepink_msix.pfx" `
             --certificate-password "$env:MSIX_CERTIFICATE_PASSWORD" `
             --output-path "$env:RUNNER_TEMP\msix-output"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          # Export only the public certificate, never the PFX/private key.
+          $password = ConvertTo-SecureString $env:MSIX_CERTIFICATE_PASSWORD -AsPlainText -Force
+          $pfx = Get-PfxData -FilePath "$env:RUNNER_TEMP\grepink_msix.pfx" -Password $password
+          $certs = @($pfx.EndEntityCertificates)
+          if ($certs.Count -ne 1 -or $certs[0].Subject -ne "CN=enlorik") { throw "Unexpected signing certificate" }
+          [System.IO.File]::WriteAllBytes("$env:RUNNER_TEMP\msix-output\Grepink-Signing.cer", $certs[0].RawData)
 
       - name: Save signed MSIX package
+        if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
         uses: actions/upload-artifact@v4
         with:
           name: grepink-windows-msix
-          path: ${{ runner.temp }}\msix-output\*.msix
+          path: |
+            ${{ runner.temp }}\msix-output\*.msix
+            ${{ runner.temp }}\msix-output\Grepink-Signing.cer
           if-no-files-found: error
           retention-days: 14
 
@@ -290,8 +307,8 @@ jobs:
             --prerelease
 
   publish-windows-msix:
-    name: Publish self-updating Windows MSIX
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    name: Validate and publish self-updating Windows MSIX
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
     needs: [analyze-and-test, compile-windows]
     runs-on: ubuntu-latest
     permissions:
@@ -307,7 +324,7 @@ jobs:
           name: grepink-windows-msix
           path: downloads/msix
 
-      - name: Build and publish the rolling windows-latest release
+      - name: Build and validate the rolling installer manifest
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -325,37 +342,62 @@ jobs:
 
           mkdir -p release
           cp "$msix_file" "release/${msix_name}"
+          cp downloads/msix/Grepink-Signing.cer release/
           cat > "release/Grepink.appinstaller" <<EOF
           <?xml version="1.0" encoding="utf-8"?>
           <AppInstaller
               Uri="${download_base}/Grepink.appinstaller"
               Version="${version}"
               xmlns="http://schemas.microsoft.com/appx/appinstaller/2021">
-            <MainBundle
+            <MainPackage
                 Name="com.enlorik.grepink"
                 Version="${version}"
                 Publisher="CN=enlorik"
+                ProcessorArchitecture="x64"
                 Uri="${download_base}/${msix_name}" />
             <UpdateSettings>
               <OnLaunch HoursBetweenUpdateChecks="6" />
+              <AutomaticBackgroundTask />
             </UpdateSettings>
           </AppInstaller>
           EOF
-          (cd release && sha256sum "${msix_name}" Grepink.appinstaller > SHA256SUMS.txt)
+          # Verify the installer identity against the actual packaged manifest.
+          python3 - "$msix_file" release/Grepink.appinstaller <<'PY'
+          import sys, zipfile, xml.etree.ElementTree as ET
+          with zipfile.ZipFile(sys.argv[1]) as package:
+              identity = ET.fromstring(package.read("AppxManifest.xml")).find("{*}Identity")
+          installer = ET.parse(sys.argv[2]).getroot().find("{*}MainPackage")
+          for key in ("Name", "Publisher", "Version", "ProcessorArchitecture"):
+              if identity is None or installer is None or not identity.get(key) or identity.get(key) != installer.get(key):
+                  raise SystemExit(f"Installer/package identity mismatch: {key}")
+          PY
+          (cd release && sha256sum "${msix_name}" Grepink.appinstaller Grepink-Signing.cer > SHA256SUMS.txt)
           cat > NOTES.md <<EOF
           Rolling Windows release for self-updating installs via **Grepink.appinstaller**.
 
-          **First-time install:** download **Grepink.appinstaller** and double-click it (not the .msix) - this is what registers the app for automatic background updates via Windows App Installer. The .msix is also here for inspection, but installing it directly skips auto-update registration.
+          **First-time install:** download **Grepink-Signing.cer** from this trusted repository and install it into the Local Computer **Trusted People** certificate store using an administrator account (double-click the certificate, select Install Certificate, Local Machine, and Trusted People). Then download and open **Grepink.appinstaller**, not the .msix, to register automatic updates.
 
-          This signing certificate is self-signed, not from a public CA - Windows will ask you to trust it on first install. It is the same certificate on every release, so that one-time trust carries forward to future auto-updates.
+          The certificate is self-signed, so Windows requires this explicit one-time trust step; subsequent releases use the same certificate. Windows checks for updates on launch (at most once every 6 hours) and independently in the background (every 8 hours).
 
           Source commit: ${GITHUB_SHA}
           EOF
 
+      - name: Publish rolling release (main only)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          tag="windows-latest"
+          msix_file=$(ls release/*.msix)
+          msix_name=$(basename "$msix_file")
           if gh release view "$tag" >/dev/null 2>&1; then
             gh release upload "$tag" \
               "release/${msix_name}" \
               release/Grepink.appinstaller \
+              release/Grepink-Signing.cer \
               release/SHA256SUMS.txt \
               --clobber
             gh release edit "$tag" \
@@ -366,6 +408,7 @@ jobs:
             gh release create "$tag" \
               "release/${msix_name}" \
               release/Grepink.appinstaller \
+              release/Grepink-Signing.cer \
               release/SHA256SUMS.txt \
               --target "$GITHUB_SHA" \
               --title "Grepink for Windows (auto-updating, build ${GITHUB_RUN_NUMBER})" \
