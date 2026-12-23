@@ -63,6 +63,20 @@ void main() {
     expect(NoteSourceDocument.visibleMarkdown('- Rust — https://example.com'),
         '- [Rust](<https://example.com>)');
   });
+
+  test('a directory-style link line inside a fenced code block stays literal',
+      () {
+    const document = '- Rust — https://example.com\n'
+        '```\n'
+        '- Rust — https://example.com\n'
+        '```';
+    expect(
+        NoteSourceDocument.visibleMarkdown(document),
+        '- [Rust](<https://example.com>)\n'
+        '```\n'
+        '- Rust — https://example.com\n'
+        '```');
+  });
   test('duplicate heading names have distinct insertion locations', () {
     const content = '# Types\n\nOld\n\n## More\n\nOne\n\n## More\n\nTwo';
     final targets = noteInsertionTargets(content);

@@ -13,6 +13,7 @@ import 'source_figure.dart';
 import '../services/source_image_loader.dart';
 import 'live_markdown_controller.dart';
 import 'reading_markdown_style.dart';
+import 'code_block_syntax_highlighter.dart';
 import 'evidence_workspace.dart';
 import '../services/note_source_document.dart';
 import '../theme/app_colors.dart';
@@ -298,7 +299,8 @@ class _NoteReadingViewState extends State<NoteReadingView> {
     final urls = _urls(body);
     final editing = _editing?.start == block.start;
     final canEdit = widget.editable && widget.onChanged != null;
-    final style = readingMarkdownStyle(context).p;
+    final markdownStyle = readingMarkdownStyle(context);
+    final style = markdownStyle.p;
     final emptyMarker = RegExp(r'^\s*[-+*•●◦▪]\s*$').hasMatch(block.markdown);
     if (emptyMarker && !editing) return const SizedBox.shrink();
     Widget content;
@@ -378,7 +380,8 @@ class _NoteReadingViewState extends State<NoteReadingView> {
               attribution: 'Note image · ${config.uri.host}',
             ),
           ),
-          styleSheet: readingMarkdownStyle(context),
+          styleSheet: markdownStyle,
+          syntaxHighlighter: CodeBlockSyntaxHighlighter(markdownStyle.code!),
         ),
       );
     }

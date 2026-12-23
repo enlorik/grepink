@@ -174,11 +174,23 @@ class NoteSourceDocument {
     }
     final repaired = repairedLines.join('\n');
     // Existing drafts used a plain source directory; render compact links
-    // without rewriting the saved note or losing its original URLs.
-    return repaired.replaceAllMapped(
-      RegExp(r'^- (.+) — (https?://\S+)\s*$', multiLine: true),
-      (m) => '- [${m[1]!.replaceAll('[', '').replaceAll(']', '')}](<${m[2]}>)',
-    );
+    // without rewriting the saved note or losing its original URLs. Skip
+    // fenced code lines so literal "- text — https://..." content inside a
+    // code block isn't rewritten into a link.
+    final directoryLink = RegExp(r'^- (.+) — (https?://\S+)\s*$');
+    var fence = false;
+    return repaired
+        .split('\n')
+        .map((line) {
+          if (RegExp(r'^\s{0,3}(`{3,}|~{3,})').hasMatch(line)) fence = !fence;
+          if (fence) return line;
+          return line.replaceFirstMapped(
+            directoryLink,
+            (m) =>
+                '- [${m[1]!.replaceAll('[', '').replaceAll(']', '')}](<${m[2]}>)',
+          );
+        })
+        .join('\n');
   }
 }
 
