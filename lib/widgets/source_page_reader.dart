@@ -6,6 +6,7 @@ import '../services/source_image_loader.dart';
 import '../theme/app_colors.dart';
 import 'source_figure.dart';
 import 'reading_markdown_style.dart';
+import 'code_block_syntax_highlighter.dart';
 
 /// A single article card: provenance, cited words, figures, optional context.
 class SourcePageReader extends StatefulWidget {
@@ -78,12 +79,16 @@ class _SourcePageReaderState extends State<SourcePageReader> {
     }
   }
 
-  Widget _markdown(String text) => MarkdownBody(
-    data: text,
-    selectable: true,
-    sizedImageBuilder: (config) => Text(config.alt ?? 'Image'),
-    styleSheet: readingMarkdownStyle(context, compact: true),
-  );
+  Widget _markdown(String text) {
+    final style = readingMarkdownStyle(context, compact: true);
+    return MarkdownBody(
+      data: text,
+      selectable: true,
+      sizedImageBuilder: (config) => Text(config.alt ?? 'Image'),
+      styleSheet: style,
+      syntaxHighlighter: CodeBlockSyntaxHighlighter(style.code!),
+    );
+  }
 
   Widget _pageParagraph(SourcePageSection section) => Container(
     key: const Key('page-passage-highlight'),
