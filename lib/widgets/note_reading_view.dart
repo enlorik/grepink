@@ -290,7 +290,11 @@ class _NoteReadingViewState extends State<NoteReadingView> {
     }
   }
 
-  Widget _passage(NoteDocumentBlock block, int index) {
+  Widget _passage(
+    NoteDocumentBlock block,
+    int index, [
+    NoteDocumentBlock? previousBlock,
+  ]) {
     final visible = NoteSourceDocument.visibleMarkdown(block.markdown);
     final originalList = MarkdownListLine.parse(block.markdown);
     final list = MarkdownListLine.parse(visible);
@@ -382,7 +386,23 @@ class _NoteReadingViewState extends State<NoteReadingView> {
         ),
       );
     }
-    final indent = originalList?.indent ?? 0;
+    // A plain paragraph directly under a list item (no blank line of its own
+    // kind in between - just the next block) reads as that item's headline
+    // continuing into an explanation, not a new unrelated paragraph. Indent
+    // it to sit under the item's text, without giving it a bullet of its own
+    // - a deliberate "headline + explanation" look instead of an arbitrary
+    // mix of bulleted and unbulleted lines for closely related content.
+    final previousList = previousBlock != null
+        ? MarkdownListLine.parse(previousBlock.markdown)
+        : null;
+    final isSpecialBlock = RegExp(
+      r'^\s{0,3}(#{1,6}\s|`{3,}|~{3,}|>|\|)',
+    ).hasMatch(block.markdown);
+    final isListContinuation =
+        !editing && originalList == null && previousList != null && !isSpecialBlock;
+    final indent = originalList?.indent ??
+        (isListContinuation ? previousList.indent : 0);
+    final continuationInset = isListContinuation ? 24.0 : 0.0;
     if (canEdit && widget.onAddBelow != null) {
       content = Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -435,7 +455,12 @@ class _NoteReadingViewState extends State<NoteReadingView> {
         behavior: HitTestBehavior.opaque,
         onPointerSignal: urls.isEmpty ? null : _wheel,
         child: Padding(
-          padding: EdgeInsets.fromLTRB(indent * 8.0, 4, 0, 4),
+          padding: EdgeInsets.fromLTRB(
+            indent * 8.0 + continuationInset,
+            4,
+            0,
+            4,
+          ),
           child: list == null
               ? content
               : Row(
@@ -626,7 +651,11 @@ class _NoteReadingViewState extends State<NoteReadingView> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         for (var i = 0; i < blocks.length; i++)
-                          _passage(blocks[i], i),
+                          _passage(
+                            blocks[i],
+                            i,
+                            i > 0 ? blocks[i - 1] : null,
+                          ),
                         if (widget.evidence == null &&
                             _noteSources().isNotEmpty)
                           Align(
