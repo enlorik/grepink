@@ -214,7 +214,7 @@ class _NoteReadingViewState extends State<NoteReadingView> {
     });
   }
 
-  void _edit(NoteDocumentBlock block) {
+  void _edit(NoteDocumentBlock block, {TextSelection? initialSelection}) {
     final source = NoteSourceDocument.withoutMetadata(
       widget.content,
       trim: false,
@@ -228,6 +228,12 @@ class _NoteReadingViewState extends State<NoteReadingView> {
     // Citation suffixes are protected from ordinary prose editing.
     final suffix = links?.group(0) ?? '';
     if (links != null) body = body.substring(0, links.start);
+    final selection = initialSelection != null
+        ? TextSelection(
+            baseOffset: initialSelection.baseOffset.clamp(0, body.length),
+            extentOffset: initialSelection.extentOffset.clamp(0, body.length),
+          )
+        : TextSelection.collapsed(offset: body.length);
     _editGeneration++;
     setState(() {
       _editing = block;
@@ -236,14 +242,25 @@ class _NoteReadingViewState extends State<NoteReadingView> {
       _original = block.markdown;
       _editPrefix = prefix;
       _editLinks = suffix;
-      _editor.value = TextEditingValue(
-        text: body,
-        selection: TextSelection.collapsed(offset: body.length),
-      );
+      _editor.value = TextEditingValue(text: body, selection: selection);
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && _editing != null) _editorFocus.requestFocus();
     });
+  }
+
+  // Maps a tap's local position to a character offset in [text] using the
+  // same style/width the reading view just rendered it at, so entering edit
+  // mode lands the cursor near where the tap actually was instead of always
+  // jumping to the end. This is exact for plain prose; a passage with inline
+  // markdown (bold/links/etc.) renders fewer visible characters than the raw
+  // text it's hit-tested against, so the mapping is only approximate there.
+  TextPosition _tapPosition(Offset local, String text, TextStyle? style, double maxWidth) {
+    final painter = TextPainter(
+      text: TextSpan(text: text, style: style),
+      textDirection: TextDirection.ltr,
+    )..layout(maxWidth: maxWidth);
+    return painter.getPositionForOffset(local);
   }
 
   void _emitRaw(String markdown) {
@@ -349,44 +366,68 @@ class _NoteReadingViewState extends State<NoteReadingView> {
         ),
       );
     } else {
-      content = GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: canEdit ? () => _edit(block) : null,
-        child: MarkdownBody(
-          data: body.trim().isEmpty && canEdit ? 'Start writing…' : body,
-          builders: {
-            'a': _SourceLinkBuilder(
-              (url, _) => _inspect(
-                urls.isEmpty ? [url] : urls,
-                selected: url,
-                passage: _passagePlain(body),
+      content = LayoutBuilder(
+        builder: (context, constraints) {
+          final maxWidth =
+              constraints.hasBoundedWidth ? constraints.maxWidth : 560.0;
+          return GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            // A combined onTapUp + onDoubleTapDown would make Flutter delay
+            // every single tap by kDoubleTapTimeout (~300ms) to see whether a
+            // second tap follows - trading away instant tap-to-edit for a
+            // double-click-select that the TextField this becomes already
+            // provides for free once it's focused. Not worth that latency on
+            // every single tap, so only tap position is handled here.
+            onTapUp: canEdit
+                ? (details) => _edit(
+                      block,
+                      initialSelection: TextSelection.collapsed(
+                        offset: _tapPosition(
+                          details.localPosition,
+                          body,
+                          style,
+                          maxWidth,
+                        ).offset,
+                      ),
+                    )
+                : null,
+            child: MarkdownBody(
+              data: body.trim().isEmpty && canEdit ? 'Start writing…' : body,
+              builders: {
+                'a': _SourceLinkBuilder(
+                  (url, _) => _inspect(
+                    urls.isEmpty ? [url] : urls,
+                    selected: url,
+                    passage: _passagePlain(body),
+                  ),
+                ),
+              },
+              onTapLink: (label, href, title) {
+                if (href != null) {
+                  _inspect(
+                    urls.isEmpty ? [href] : urls,
+                    selected: href,
+                    passage: _passagePlain(body),
+                  );
+                }
+              },
+              sizedImageBuilder: (config) => ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 560),
+                child: SourceFigure(
+                  figure: SourcePageImage(
+                    config.uri.toString(),
+                    config.alt ?? 'Note image',
+                    0,
+                  ),
+                  loader: widget.imageLoader,
+                  attribution: 'Note image · ${config.uri.host}',
+                ),
               ),
+              styleSheet: markdownStyle,
+              syntaxHighlighter: CodeBlockSyntaxHighlighter(markdownStyle.code!),
             ),
-          },
-          onTapLink: (label, href, title) {
-            if (href != null) {
-              _inspect(
-                urls.isEmpty ? [href] : urls,
-                selected: href,
-                passage: _passagePlain(body),
-              );
-            }
-          },
-          sizedImageBuilder: (config) => ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 560),
-            child: SourceFigure(
-              figure: SourcePageImage(
-                config.uri.toString(),
-                config.alt ?? 'Note image',
-                0,
-              ),
-              loader: widget.imageLoader,
-              attribution: 'Note image · ${config.uri.host}',
-            ),
-          ),
-          styleSheet: markdownStyle,
-          syntaxHighlighter: CodeBlockSyntaxHighlighter(markdownStyle.code!),
-        ),
+          );
+        },
       );
     }
     // A plain paragraph directly under a list item (no blank line of its own
