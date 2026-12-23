@@ -251,6 +251,48 @@ void main() {
       expect(find.text('Saved as a new note.'), findsOneWidget);
     });
 
+    testWidgets(
+        'quick new-note prompt saves one note without a manual draft step',
+        (tester) async {
+      final repo = _RecordingNoteDraftReviewRepository();
+      final provider = _FixedGroundedAnswerProvider(
+        GroundedAnswer(
+          question: 'q',
+          answerText: 'answer',
+          citations: const [],
+          providerName: 'test-provider',
+          generatedAt: DateTime(2026, 1, 1),
+        ),
+      );
+      final service = _buildIngestionService(
+        provider: provider,
+        claims: [_claim('n1', 'A brand new claim.')],
+        results: [
+          _result(
+              'n1', 'A brand new claim.', ClaimNoveltyClassification.newClaim),
+        ],
+      );
+
+      await _pumpSearchScreen(
+        tester,
+        ingestionService: service,
+        repository: repo,
+      );
+      await _askQuestion(tester, 'question');
+
+      // No manual claim selection or "Generate draft" tap - just the quick
+      // yes/no prompt, since nothing here matches an existing note.
+      final saveButton = find.byKey(const Key('quick-new-note-save-button'));
+      await tester.ensureVisible(saveButton);
+      await tester.tap(saveButton);
+      await tester.pumpAndSettle();
+
+      expect(repo.insertedNotes, hasLength(1));
+      expect(repo.insertedNotes.first.content, contains('A brand new claim.'));
+      expect(find.text('Saved as a new note.'), findsOneWidget);
+      expect(find.byKey(const Key('quick-new-note-prompt')), findsNothing);
+    });
+
     testWidgets('no-save draft does not create a note', (tester) async {
       final repo = _RecordingNoteDraftReviewRepository();
       final provider = _FixedGroundedAnswerProvider(

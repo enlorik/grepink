@@ -256,6 +256,27 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     );
   }
 
+  // Everything extracted was brand new with no existing note to route it to
+  // - skip the claim-by-claim review and draft preview, and just ask once.
+  // New claims are already selected by default, so generating the draft here
+  // needs no further input.
+  Future<void> _quickSaveNewNoteFromReview() async {
+    final notifier = ref.read(claimReviewProvider.notifier);
+    notifier.generateDraft();
+    final outcome = await notifier.saveAsNewNote();
+    if (outcome != ClaimDraftSaveOutcome.success) return;
+    // Reset rather than leaving the draft set, so the full claim-draft
+    // preview panel (with its own save confirmation) never flashes up after
+    // what was meant to be a single quick confirmation.
+    notifier.reset();
+
+    await ref.read(refreshNotesProvider)();
+    if (!mounted) return;
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(const SnackBar(content: Text('Saved as a new note.')));
+  }
+
   @override
   Widget build(BuildContext context) {
     final searchState = ref.watch(searchProvider);
@@ -599,6 +620,12 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
             key: const Key('claim-review-all-known-state'),
             message: 'Everything in this answer is already in your notes.',
           ),
+        ],
+        if (widget.onInsertDraft == null &&
+            claimReviewState.isPureNewNoteCandidate &&
+            claimReviewState.draft == null) ...[
+          const SizedBox(height: 16),
+          _buildQuickNewNotePrompt(),
         ],
         if (claimReviewState.hasReviewItems &&
             claimReviewState.selection != null) ...[
@@ -980,6 +1007,51 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
               style: AppTextStyles.bodySmall,
             ),
           ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildQuickNewNotePrompt() {
+    return Container(
+      key: const Key('quick-new-note-prompt'),
+      width: double.infinity,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppColors.aiResponseBackground,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.dividerBorder),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Nothing like this is in your notes yet. New note, or not?',
+            style: AppTextStyles.bodyMedium,
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              FilledButton(
+                key: const Key('quick-new-note-save-button'),
+                onPressed: _quickSaveNewNoteFromReview,
+                child: const Text('New note'),
+              ),
+              const SizedBox(width: 8),
+              TextButton(
+                key: const Key('quick-new-note-decline-button'),
+                onPressed: _discardClaimReview,
+                child: const Text('Not now'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Or review the claims individually below.',
+            style: AppTextStyles.bodySmall.copyWith(
+              color: AppColors.secondaryText,
+            ),
+          ),
         ],
       ),
     );
