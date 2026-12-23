@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import '../models/note.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
+import 'glass/glass_surface.dart';
 
 class NoteCard extends StatefulWidget {
   final Note note;
@@ -79,108 +80,100 @@ class _NoteCardState extends State<NoteCard>
       opacity: _opacity,
       child: SlideTransition(
         position: _slide,
-        child: GestureDetector(
-          onLongPress: () => _showContextMenu(context),
-          child: Container(
-            decoration: BoxDecoration(
-              color: AppColors.surface,
-              borderRadius: BorderRadius.circular(16),
-              border: Border(
-                left: BorderSide(
-                  color: widget.note.isPinned
-                      ? AppColors.pinHighlight
-                      : Colors.transparent,
-                  width: 3,
-                ),
-                top: const BorderSide(color: AppColors.dividerBorder),
-                right: const BorderSide(color: AppColors.dividerBorder),
-                bottom: const BorderSide(color: AppColors.dividerBorder),
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: AppColors.primaryAccent.withValues(alpha: 0.08),
-                  blurRadius: 8,
-                  offset: const Offset(0, 2),
-                ),
-              ],
-            ),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(16),
+        child: Stack(
+          children: [
+            GlassCard(
+              borderRadius: 20,
+              blurSigma: 18,
+              tintColor: AppColors.surface,
+              tintOpacity: 0.55,
               onTap: () => context.push('/note/${widget.note.id}'),
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            widget.note.title.isEmpty
-                                ? 'Untitled'
-                                : widget.note.title,
-                            style: AppTextStyles.titleMedium,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
+              onLongPress: () => _showContextMenu(context),
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          widget.note.title.isEmpty
+                              ? 'Untitled'
+                              : widget.note.title,
+                          style: AppTextStyles.titleMedium,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
-                        if (widget.note.embeddingPending)
-                          const Padding(
-                            padding: EdgeInsets.only(left: 4),
-                            child: Text('⏳', style: TextStyle(fontSize: 12)),
-                          ),
-                        if (widget.note.isPinned)
-                          const Padding(
-                            padding: EdgeInsets.only(left: 4),
-                            child: Icon(Icons.push_pin,
-                                size: 14, color: AppColors.pinHighlight),
-                          ),
-                      ],
-                    ),
-                    if (widget.note.content.isNotEmpty) ...[
-                      const SizedBox(height: 6),
-                      Text(
-                        widget.note.content,
-                        style: AppTextStyles.bodyMedium,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
                       ),
+                      if (widget.note.embeddingPending)
+                        const Padding(
+                          padding: EdgeInsets.only(left: 4),
+                          child: Text('⏳', style: TextStyle(fontSize: 12)),
+                        ),
+                      if (widget.note.isPinned)
+                        const Padding(
+                          padding: EdgeInsets.only(left: 4),
+                          child: Icon(Icons.push_pin,
+                              size: 14, color: AppColors.pinHighlight),
+                        ),
                     ],
-                    if (widget.note.tags.isNotEmpty) ...[
-                      const SizedBox(height: 10),
-                      Wrap(
-                        spacing: 6,
-                        runSpacing: 4,
-                        children: widget.note.tags
-                            .take(3)
-                            .map((tag) => Container(
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 8, vertical: 3),
-                                  decoration: BoxDecoration(
-                                    color: AppColors.tagBackground,
-                                    borderRadius: BorderRadius.circular(20),
-                                    border:
-                                        Border.all(color: AppColors.tagBorder),
-                                  ),
-                                  child: Text(
-                                    tag,
-                                    style: AppTextStyles.bodySmall
-                                        .copyWith(color: AppColors.deepAction),
-                                  ),
-                                ))
-                            .toList(),
-                      ),
-                    ],
-                    const SizedBox(height: 10),
+                  ),
+                  if (widget.note.content.isNotEmpty) ...[
+                    const SizedBox(height: 6),
                     Text(
-                      _relativeTime(widget.note.updatedAt),
-                      style: AppTextStyles.bodySmall,
+                      widget.note.content,
+                      style: AppTextStyles.bodyMedium,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
                     ),
                   ],
-                ),
+                  if (widget.note.tags.isNotEmpty) ...[
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      children: widget.note.tags
+                          .take(3)
+                          .map((tag) => Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 8, vertical: 3),
+                                decoration: BoxDecoration(
+                                  color: AppColors.tagBackground,
+                                  borderRadius: BorderRadius.circular(20),
+                                  border:
+                                      Border.all(color: AppColors.tagBorder),
+                                ),
+                                child: Text(
+                                  tag,
+                                  style: AppTextStyles.bodySmall
+                                      .copyWith(color: AppColors.deepAction),
+                                ),
+                              ))
+                          .toList(),
+                    ),
+                  ],
+                  const SizedBox(height: 10),
+                  Text(
+                    _relativeTime(widget.note.updatedAt),
+                    style: AppTextStyles.bodySmall,
+                  ),
+                ],
               ),
             ),
-          ),
+            if (widget.note.isPinned)
+              Positioned(
+                left: 0,
+                top: 14,
+                bottom: 14,
+                child: Container(
+                  width: 3,
+                  decoration: BoxDecoration(
+                    color: AppColors.pinHighlight,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+          ],
         ),
       ),
     );

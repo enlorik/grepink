@@ -23,6 +23,8 @@ import '../services/railway_http_client.dart';
 import '../services/railway_settings_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
+import '../widgets/glass/ambient_background.dart';
+import '../widgets/glass/glass_surface.dart';
 import '../widgets/grepink_bottom_nav.dart';
 import '../widgets/llm_provider_settings_section.dart';
 
@@ -78,14 +80,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final braveSettingsAsync = ref.watch(braveSettingsProvider);
 
     return Scaffold(
-      body: Container(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [AppColors.backgroundStart, AppColors.backgroundEnd],
-          ),
-        ),
+      body: AmbientBackground(
+        baseColor: AppColors.backgroundStart,
+        colors: [
+          AppColors.primaryAccent.withValues(alpha: 0.35),
+          AppColors.backgroundEnd.withValues(alpha: 0.55),
+          AppColors.keywordHighlight.withValues(alpha: 0.16),
+        ],
         child: SafeArea(
           child: Column(
             children: [
@@ -899,12 +900,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           padding: const EdgeInsets.fromLTRB(0, 16, 0, 8),
           child: Text(title, style: AppTextStyles.excerptSource),
         ),
-        Container(
-          decoration: BoxDecoration(
-            color: AppColors.surface,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: AppColors.dividerBorder),
-          ),
+        GlassCard(
+          borderRadius: 20,
+          blurSigma: 16,
+          tintColor: AppColors.surface,
+          tintOpacity: 0.5,
+          padding: EdgeInsets.zero,
           child: Column(children: children),
         ),
       ],

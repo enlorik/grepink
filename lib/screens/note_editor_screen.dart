@@ -15,6 +15,8 @@ import '../providers/notes_provider.dart';
 import '../services/database_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
+import '../widgets/glass/ambient_background.dart';
+import '../widgets/glass/glass_surface.dart';
 import '../widgets/tag_chip.dart';
 
 class NoteEditorScreen extends ConsumerStatefulWidget {
@@ -376,14 +378,13 @@ class NoteEditorScreenState extends ConsumerState<NoteEditorScreen> {
   @override
   Widget build(BuildContext context) {
     final screen = Scaffold(
-      body: Container(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [AppColors.backgroundStart, AppColors.backgroundEnd],
-          ),
-        ),
+      body: AmbientBackground(
+        baseColor: AppColors.backgroundStart,
+        colors: [
+          AppColors.primaryAccent.withValues(alpha: 0.35),
+          AppColors.backgroundEnd.withValues(alpha: 0.55),
+          AppColors.keywordHighlight.withValues(alpha: 0.16),
+        ],
         child: SafeArea(
           child: Column(
             children: [
@@ -462,20 +463,35 @@ class NoteEditorScreenState extends ConsumerState<NoteEditorScreen> {
                               ),
                             ),
                           if (_showMetadata && !compactResearch)
-                            SizedBox(
-                              height: 90,
-                              child: SingleChildScrollView(
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(
+                                24,
+                                0,
+                                24,
+                                8,
+                              ),
+                              child: GlassCard(
+                                borderRadius: 18,
+                                blurSigma: 14,
+                                tintColor: AppColors.surface,
+                                tintOpacity: 0.5,
                                 padding: const EdgeInsets.symmetric(
-                                  horizontal: 24,
+                                  horizontal: 16,
+                                  vertical: 10,
                                 ),
-                                child: Column(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.stretch,
-                                  children: [
-                                    _buildTagsSection(),
-                                    if (_keywords.isNotEmpty)
-                                      _buildKeywordsSection(),
-                                  ],
+                                child: SizedBox(
+                                  height: 74,
+                                  child: SingleChildScrollView(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.stretch,
+                                      children: [
+                                        _buildTagsSection(),
+                                        if (_keywords.isNotEmpty)
+                                          _buildKeywordsSection(),
+                                      ],
+                                    ),
+                                  ),
                                 ),
                               ),
                             ),

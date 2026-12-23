@@ -381,8 +381,17 @@ void main() {
       await tester.pump();
       await tester.pump();
 
+      // Scoped to the note content itself, not the whole screen - the
+      // surrounding chrome (background, cards) may legitimately use
+      // primaryAccent-derived colors elsewhere without that being "the
+      // insert highlight."
       bool highlightedNow() => tester
-          .widgetList<DecoratedBox>(find.byType(DecoratedBox))
+          .widgetList<DecoratedBox>(
+            find.descendant(
+              of: find.byType(NoteReadingView),
+              matching: find.byType(DecoratedBox),
+            ),
+          )
           .map((box) => box.decoration)
           .whereType<BoxDecoration>()
           .map((d) => d.color)
