@@ -183,7 +183,10 @@ Future<void> _askQuestion(WidgetTester tester, String question) async {
   await tester.tap(find.byKey(const Key('ask-question-button')));
   await tester.pumpAndSettle();
   if (find.text('Detailed list').evaluate().isNotEmpty) {
-    await tester.tap(find.byKey(const Key('claim-review-view-toggle')));
+    final toggle = find.byKey(const Key('claim-review-view-toggle'));
+    await tester.ensureVisible(toggle);
+    await tester.pumpAndSettle();
+    await tester.tap(toggle);
     await tester.pumpAndSettle();
   }
 }
@@ -474,6 +477,67 @@ void main() {
       expect(container.read(claimReviewProvider).hasReviewItems, isFalse);
       expect(container.read(claimReviewProvider).selection, isNull);
       expect(container.read(claimReviewProvider).groups, isEmpty);
+    });
+
+    testWidgets(
+        'quick new-note prompt appears when every claim is brand new',
+        (tester) async {
+      final provider = _CountingGroundedAnswerProvider(
+        GroundedAnswer(
+          question: 'q',
+          answerText: 'answer',
+          citations: const [],
+          providerName: 'test-provider',
+          generatedAt: DateTime(2026, 1, 1),
+        ),
+      );
+      final service = _buildIngestionService(
+        provider: provider,
+        claims: [_claim('n1', 'A brand new claim.')],
+        results: [
+          _result(
+              'n1', 'A brand new claim.', ClaimNoveltyClassification.newClaim),
+        ],
+      );
+
+      await _pumpSearchScreen(tester, ingestionService: service);
+      await _askQuestion(tester, 'question');
+
+      expect(find.byKey(const Key('quick-new-note-prompt')), findsOneWidget);
+    });
+
+    testWidgets(
+        'quick new-note prompt does not appear when some claims match existing notes',
+        (tester) async {
+      final provider = _CountingGroundedAnswerProvider(
+        GroundedAnswer(
+          question: 'q',
+          answerText: 'answer',
+          citations: const [],
+          providerName: 'test-provider',
+          generatedAt: DateTime(2026, 1, 1),
+        ),
+      );
+      final service = _buildIngestionService(
+        provider: provider,
+        claims: [
+          _claim('n1', 'A brand new claim.'),
+          _claim('n2', 'A claim with a better source.'),
+        ],
+        results: [
+          _result(
+              'n1', 'A brand new claim.', ClaimNoveltyClassification.newClaim),
+          _result('n2', 'A claim with a better source.',
+              ClaimNoveltyClassification.betterSource),
+        ],
+      );
+
+      await _pumpSearchScreen(tester, ingestionService: service);
+      await _askQuestion(tester, 'question');
+
+      expect(find.byKey(const Key('quick-new-note-prompt')), findsNothing);
+      expect(
+          find.byKey(const Key('claim-review-groups-panel')), findsOneWidget);
     });
   });
 }

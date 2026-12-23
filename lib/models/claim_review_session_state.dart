@@ -135,6 +135,18 @@ class ClaimReviewSessionState {
               g.classification != ClaimNoveltyClassification.alreadyKnown)
           .every((g) => g.items.isEmpty);
 
+  /// True when every extracted claim is brand new - nothing matched,
+  /// contradicted, or duplicated any existing note. There is no existing
+  /// note this content obviously belongs to, so the UI can offer a quick
+  /// "save as a new note?" confirmation instead of the full claim-by-claim
+  /// review used when the answer also touches existing notes.
+  bool get isPureNewNoteCandidate =>
+      isSuccess &&
+      hasReviewItems &&
+      groups
+          .where((g) => g.classification != ClaimNoveltyClassification.newClaim)
+          .every((g) => g.items.isEmpty);
+
   ClaimReviewSessionState copyWith({
     ClaimReviewSessionStatus? status,
     String? question,
