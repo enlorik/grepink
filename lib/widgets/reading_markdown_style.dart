@@ -37,6 +37,14 @@ MarkdownStyleSheet readingMarkdownStyle(
       color: theme.colorScheme.surfaceContainerLow,
       borderRadius: BorderRadius.circular(8),
     ),
+    // Flex-dividing columns to fit the pane squeezes every cell to an equal
+    // share of the width, wrapping long content into cramped, uneven rows -
+    // nothing like how the source page actually laid the table out.
+    // Intrinsic widths let columns size to their content instead, and (per
+    // flutter_markdown) that also switches the table into a horizontally
+    // scrollable container instead of forcing it to fit.
+    tableColumnWidth: const IntrinsicColumnWidth(),
+    tableScrollbarThumbVisibility: true,
     blockquotePadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
     blockquoteDecoration: BoxDecoration(
       border: Border(
