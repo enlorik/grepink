@@ -32,12 +32,20 @@ class AppTheme {
         bodyMedium: AppTextStyles.bodyMedium,
         bodySmall: AppTextStyles.bodySmall,
       ),
+      // Flat baseline for any plain Card still in use - the real glass
+      // material (blur + rim-light + soft shadow) lives in GlassCard, which
+      // main surfaces use directly since CardThemeData can't host a
+      // BackdropFilter. This keeps stragglers visually in the same family.
       cardTheme: CardThemeData(
-        color: AppColors.surface,
-        elevation: 0,
+        color: AppColors.surface.withValues(alpha: 0.72),
+        elevation: 6,
+        shadowColor: Colors.black.withValues(alpha: 0.12),
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: const BorderSide(color: AppColors.dividerBorder, width: 1),
+          borderRadius: BorderRadius.circular(24),
+          side: BorderSide(
+            color: Colors.white.withValues(alpha: 0.55),
+            width: 1.2,
+          ),
         ),
         margin: const EdgeInsets.all(0),
       ),
