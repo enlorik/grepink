@@ -8,6 +8,7 @@ import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
 import '../widgets/grepink_fab.dart';
 import '../widgets/grepink_bottom_nav.dart';
+import '../widgets/glass/ambient_background.dart';
 
 class NotesListScreen extends ConsumerStatefulWidget {
   const NotesListScreen({super.key});
@@ -59,14 +60,13 @@ class _NotesListScreenState extends ConsumerState<NotesListScreen> {
     final unpinnedNotes = ref.watch(unpinnedNotesProvider);
 
     return Scaffold(
-      body: Container(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [AppColors.backgroundStart, AppColors.backgroundEnd],
-          ),
-        ),
+      body: AmbientBackground(
+        baseColor: AppColors.backgroundStart,
+        colors: [
+          AppColors.primaryAccent.withValues(alpha: 0.35),
+          AppColors.backgroundEnd.withValues(alpha: 0.55),
+          AppColors.keywordHighlight.withValues(alpha: 0.16),
+        ],
         child: SafeArea(
           child: Column(
             children: [
