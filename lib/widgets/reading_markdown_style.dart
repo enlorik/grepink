@@ -1,5 +1,41 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
+
+/// Sizes a column to its content, like [IntrinsicColumnWidth], but as a
+/// distinct type so flutter_markdown's table builder doesn't recognize it
+/// and wrap the table in its own always-scrollable, unbounded-width
+/// container (it specifically checks `is IntrinsicColumnWidth`). Carrying
+/// a flex factor instead lets Flutter's own Table layout shrink columns
+/// proportionally - wrapping their text - to fit whatever bounded width
+/// the table actually has, only falling back to the table's own
+/// horizontal scrollbar for content that genuinely can't shrink further
+/// (eg. a single unbreakable long token).
+class _ReadableColumnWidth extends TableColumnWidth {
+  const _ReadableColumnWidth();
+
+  @override
+  double minIntrinsicWidth(Iterable<RenderBox> cells, double containerWidth) {
+    var result = 0.0;
+    for (final cell in cells) {
+      result = math.max(result, cell.getMinIntrinsicWidth(double.infinity));
+    }
+    return result;
+  }
+
+  @override
+  double maxIntrinsicWidth(Iterable<RenderBox> cells, double containerWidth) {
+    var result = 0.0;
+    for (final cell in cells) {
+      result = math.max(result, cell.getMaxIntrinsicWidth(double.infinity));
+    }
+    return result;
+  }
+
+  @override
+  double? flex(Iterable<RenderBox> cells) => 1;
+}
 
 /// One restrained type scale for notes and extracted article text.
 MarkdownStyleSheet readingMarkdownStyle(
@@ -37,13 +73,16 @@ MarkdownStyleSheet readingMarkdownStyle(
       color: theme.colorScheme.surfaceContainerLow,
       borderRadius: BorderRadius.circular(8),
     ),
-    // Flex-dividing columns to fit the pane squeezes every cell to an equal
-    // share of the width, wrapping long content into cramped, uneven rows -
-    // nothing like how the source page actually laid the table out.
-    // Intrinsic widths let columns size to their content instead, and (per
-    // flutter_markdown) that also switches the table into a horizontally
-    // scrollable container instead of forcing it to fit.
-    tableColumnWidth: const IntrinsicColumnWidth(),
+    // Plain IntrinsicColumnWidth sizes every column to its full natural
+    // content width with no limit, and flutter_markdown wraps that in a
+    // horizontally scrollable container instead of ever shrinking it - so
+    // a normal 2-4 column table ends up needing a sideways scroll just to
+    // read the last column, rather than actually fitting the pane. Using
+    // flex keeps columns proportional to their content (unlike plain
+    // FlexColumnWidth's equal split) while still letting Flutter's own
+    // Table layout shrink them - wrapping their text - to fit the width
+    // that's actually available.
+    tableColumnWidth: const _ReadableColumnWidth(),
     tableScrollbarThumbVisibility: true,
     blockquotePadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
     blockquoteDecoration: BoxDecoration(
