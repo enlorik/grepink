@@ -691,7 +691,16 @@ class _NoteReadingViewState extends State<NoteReadingView> {
                 padding: const EdgeInsets.fromLTRB(24, 12, 24, 64),
                 child: Center(
                   child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 720),
+                    // A fixed cap left wide windows with large, unused side
+                    // margins instead of actually using the space - only
+                    // kick in a max width once the pane is wide enough that
+                    // an uncapped line length would start hurting
+                    // readability, and otherwise just fill what's there.
+                    constraints: BoxConstraints(
+                      maxWidth: constraints.maxWidth < 1000
+                          ? double.infinity
+                          : 900,
+                    ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [

@@ -405,8 +405,15 @@ class NoteEditorScreenState extends ConsumerState<NoteEditorScreen> {
                               padding: const EdgeInsets.fromLTRB(24, 8, 24, 4),
                               child: Center(
                                 child: ConstrainedBox(
-                                  constraints: const BoxConstraints(
-                                    maxWidth: 720,
+                                  // Matches the same responsive cap as the
+                                  // note body below it (NoteReadingView), so
+                                  // the title stays aligned with the content
+                                  // instead of one of them filling the pane
+                                  // and the other stopping short.
+                                  constraints: BoxConstraints(
+                                    maxWidth: constraints.maxWidth < 1000
+                                        ? double.infinity
+                                        : 900,
                                   ),
                                   child: _buildTitleField(),
                                 ),
