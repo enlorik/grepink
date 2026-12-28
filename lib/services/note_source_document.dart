@@ -128,41 +128,85 @@ class NoteSourceDocument {
     );
   }
 
+  // A token that can't appear in real note text and won't match any of
+  // visibleMarkdown's own regexes, used to carve fenced blocks out as
+  // opaque placeholder lines before any display-only transform runs.
+  static const _fenceToken = 'grepinkFence';
+
+  /// Replaces every fenced code block in [source] with an opaque, single-line
+  /// placeholder, returning the rewritten text plus the exact original text
+  /// of each fence (including its markers) in document order. Restoring them
+  /// with [_restoreFences] guarantees nothing between here and there -
+  /// whatever it is, today or added later - can ever reach inside a fence by
+  /// accident, instead of relying on every single pass remembering to track
+  /// fence state itself (a link-detection pass already forgot to once).
+  static (String, List<String>) _extractFences(String source) {
+    final fences = <String>[];
+    final out = <String>[];
+    String? openFence;
+    var buffer = StringBuffer();
+    for (final line in source.split('\n')) {
+      final marker = RegExp(r'^\s{0,3}(`{3,}|~{3,})').firstMatch(line);
+      if (openFence == null) {
+        if (marker != null) {
+          openFence = marker[1]![0];
+          buffer = StringBuffer()..writeln(line);
+        } else {
+          out.add(line);
+        }
+        continue;
+      }
+      buffer.writeln(line);
+      if (marker != null && marker[1]![0] == openFence) {
+        fences.add(buffer.toString().trimRight());
+        out.add('$_fenceToken${fences.length - 1}');
+        openFence = null;
+      }
+    }
+    if (openFence != null) {
+      // An unterminated fence - keep whatever was collected rather than
+      // silently dropping it or leaving it unprotected.
+      fences.add(buffer.toString().trimRight());
+      out.add('$_fenceToken${fences.length - 1}');
+    }
+    return (out.join('\n'), fences);
+  }
+
+  static String _restoreFences(String source, List<String> fences) {
+    var result = source;
+    for (var i = 0; i < fences.length; i++) {
+      result = result.replaceFirst('$_fenceToken$i', fences[i]);
+    }
+    return result;
+  }
+
   static String visibleMarkdown(String content) {
-    var fenced = false;
-    final clean = normalizeMarkdownLists(content.replaceAll(_metadata, '').trim())
+    final extracted = _extractFences(
+      normalizeMarkdownLists(content.replaceAll(_metadata, '').trim()),
+    );
+    final withoutFences = extracted.$1;
+    final fences = extracted.$2;
+    // Legacy drafts wrapped provider list markers in another bullet. This is
+    // display-only and deliberately leaves thematic breaks intact.
+    final clean = withoutFences
         .split('\n')
-        .map((line) {
-          if (RegExp(r'^\s{0,3}(`{3,}|~{3,})').hasMatch(line)) fenced = !fenced;
-          if (fenced) return line;
-          // Legacy drafts wrapped provider list markers in another bullet.
-          // This is display-only and deliberately leaves thematic breaks intact.
-          return line.replaceFirstMapped(
+        .map(
+          (line) => line.replaceFirstMapped(
             RegExp(r'^(\s*)[-+*]\s+([-+*]\s+)(?=[^\s*+\-])'),
             (m) => '${m[1]}${m[2]}',
-          );
-        })
+          ),
+        )
         .join('\n');
     // Older generated drafts split a bold phrase across two list items at a
     // sentence boundary. Join that narrowly identified display fragment while
     // retaining both source links and leaving stored/exported Markdown alone.
     final lines = clean.split('\n');
     final repairedLines = <String>[];
-    String? codeFence;
     final fragments = RegExp(
       r'^(\s*[-+*]\s+\*\*[^\n*]*?\[Source(?: \d+)?\]\([^\n]+\))\n[-+*]\s+([^\n]*?\*\*[^\n]*)$',
     );
     for (var i = 0; i < lines.length; i++) {
-      final marker = RegExp(r'^\s{0,3}(`{3,}|~{3,})').firstMatch(lines[i]);
-      if (marker != null) {
-        final type = marker[1]![0];
-        if (codeFence == null) {
-          codeFence = type;
-        } else if (codeFence == type) {
-          codeFence = null;
-        }
-      }
-      final match = codeFence == null && i + 1 < lines.length
+      final match = i + 1 < lines.length
           ? fragments.firstMatch('${lines[i]}\n${lines[i + 1]}')
           : null;
       if (match != null) {
@@ -174,23 +218,19 @@ class NoteSourceDocument {
     }
     final repaired = repairedLines.join('\n');
     // Existing drafts used a plain source directory; render compact links
-    // without rewriting the saved note or losing its original URLs. Skip
-    // fenced code lines so literal "- text — https://..." content inside a
-    // code block isn't rewritten into a link.
+    // without rewriting the saved note or losing its original URLs.
     final directoryLink = RegExp(r'^- (.+) — (https?://\S+)\s*$');
-    var fence = false;
-    return repaired
+    final linked = repaired
         .split('\n')
-        .map((line) {
-          if (RegExp(r'^\s{0,3}(`{3,}|~{3,})').hasMatch(line)) fence = !fence;
-          if (fence) return line;
-          return line.replaceFirstMapped(
+        .map(
+          (line) => line.replaceFirstMapped(
             directoryLink,
             (m) =>
                 '- [${m[1]!.replaceAll('[', '').replaceAll(']', '')}](<${m[2]}>)',
-          );
-        })
+          ),
+        )
         .join('\n');
+    return _restoreFences(linked, fences);
   }
 
   /// Strips markdown syntax markers (citation suffixes, links, list/heading

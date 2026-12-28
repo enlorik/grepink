@@ -77,6 +77,79 @@ void main() {
         '- Rust — https://example.com\n'
         '```');
   });
+  test(
+      'fenced content survives visibleMarkdown byte-for-byte, regardless of what it contains',
+      () {
+    // This is the structural guarantee the fence-leak bug depended on
+    // every individual transform remembering to honor by itself (and
+    // which one of them silently stopped doing, more than once): no
+    // matter what display-only rewriting visibleMarkdown does elsewhere,
+    // or gains in the future, a fenced block's exact text must come back
+    // out unchanged. Covers plain, legacy-directory-link-shaped, and
+    // arbitrary unrelated content - not just the one known pattern.
+    for (final fenceBody in [
+      '- Rust — https://example.com',
+      'const x = "hello"; // see https://example.com',
+      '**bold** _italic_ [a link](https://example.com)',
+      '- * a legacy bullet-in-bullet line',
+      'plain text with no special characters at all',
+    ]) {
+      for (final marker in ['```', '~~~']) {
+        final document = '$marker\n$fenceBody\n$marker';
+        expect(
+          NoteSourceDocument.visibleMarkdown(document),
+          document,
+          reason: 'fence marker "$marker" with body "$fenceBody"',
+        );
+      }
+    }
+  });
+
+  test('a fenced block with a language tag stays literal', () {
+    const document = '```python\n- Rust — https://example.com\n```';
+    expect(NoteSourceDocument.visibleMarkdown(document), document);
+  });
+
+  test('multiple fences each stay literal, with real content linkified between them',
+      () {
+    const document = '```\ncode one\n```\n\n'
+        '- Rust — https://example.com\n\n'
+        '```\ncode two\n```';
+    final rendered = NoteSourceDocument.visibleMarkdown(document);
+    expect(rendered, contains('```\ncode one\n```'));
+    expect(rendered, contains('```\ncode two\n```'));
+    // The directory link genuinely sitting *between* the two fences is not
+    // inside either of them, so it's still meant to be linkified.
+    expect(rendered, contains('- [Rust](<https://example.com>)'));
+  });
+
+  test('an unterminated fence is not dropped and stays literal', () {
+    const document = 'Intro text.\n```\n- Rust — https://example.com';
+    final rendered = NoteSourceDocument.visibleMarkdown(document);
+    expect(rendered, contains('- Rust — https://example.com'));
+    expect(rendered, isNot(contains('[Rust](')));
+  });
+
+  test(
+      'a mismatched fence character inside a code block does not end the fence early',
+      () {
+    // Reproduces the actual regression: a ``` fenced block whose own content
+    // happens to include a literal "~~~" line (eg. demonstrating tilde-fence
+    // syntax, or just a divider) used to desync a fence tracker that only
+    // toggled on *any* fence-shaped line without checking the marker
+    // character matched the one that opened it - incorrectly treating the
+    // real ``` block as closed partway through, so the directory-link line
+    // still genuinely inside it got linkified anyway.
+    const document = '```\n'
+        '# example of tilde fences:\n'
+        '~~~\n'
+        '- Rust — https://example.com\n'
+        '```';
+    final rendered = NoteSourceDocument.visibleMarkdown(document);
+    expect(rendered, document);
+    expect(rendered, isNot(contains('[Rust](')));
+  });
+
   test('duplicate heading names have distinct insertion locations', () {
     const content = '# Types\n\nOld\n\n## More\n\nOne\n\n## More\n\nTwo';
     final targets = noteInsertionTargets(content);
