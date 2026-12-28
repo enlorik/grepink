@@ -147,16 +147,8 @@ class _NoteReadingViewState extends State<NoteReadingView> {
     return result.values.toList();
   }
 
-  String _passagePlain(String markdown) => markdown
-      .replaceAll(RegExp(r'\s*\[Source(?: \d+)?\]\((?:<[^>]+>|[^)]+)\)'), '')
-      .replaceAllMapped(RegExp(r'\[([^\]]+)\]\([^)]*\)'), (m) => m[1]!)
-      .replaceFirst(RegExp(r'^\s*(?:[-+*•]|\d+[.)]|#{1,6})\s+'), '')
-      .replaceAllMapped(
-        RegExp(r'\*\*(.*?)\*\*|__(.*?)__|`([^`]+)`'),
-        (m) => m[1] ?? m[2] ?? m[3]!,
-      )
-      .replaceAll(RegExp(r'\s+'), ' ')
-      .trim();
+  String _passagePlain(String markdown) =>
+      NoteSourceDocument.plainText(markdown);
 
   void _inspect(List<String> urls, {String? selected, String? passage}) {
     if (urls.isEmpty) {

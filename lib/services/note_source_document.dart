@@ -192,6 +192,49 @@ class NoteSourceDocument {
         })
         .join('\n');
   }
+
+  /// Strips markdown syntax markers (citation suffixes, links, list/heading
+  /// prefixes, emphasis) down to plain readable prose, for display contexts
+  /// that don't render markdown (eg. a compact card preview).
+  static String plainText(String markdown) => markdown
+      .replaceAll(RegExp(r'\s*\[Source(?: \d+)?\]\((?:<[^>]+>|[^)]+)\)'), '')
+      .replaceAllMapped(RegExp(r'\[([^\]]+)\]\([^)]*\)'), (m) => m[1]!)
+      .replaceFirst(RegExp(r'^\s*(?:[-+*•]|\d+[.)]|#{1,6})\s+'), '')
+      .replaceAllMapped(
+        RegExp(r'\*\*(.*?)\*\*|__(.*?)__|`([^`]+)`'),
+        (m) => m[1] ?? m[2] ?? m[3]!,
+      )
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .trim();
+
+  /// Splits note content into an optional leading heading (eg. the
+  /// auto-generated "New knowledge" section label) and the remaining body,
+  /// both markdown-stripped - so a compact preview can style the heading as
+  /// a small aesthetic label instead of showing raw "## New knowledge" text.
+  static NotePreview preview(String content) {
+    final visible = visibleMarkdown(content);
+    final lines = visible.split('\n');
+    var i = 0;
+    while (i < lines.length && lines[i].trim().isEmpty) {
+      i++;
+    }
+    final headingMatch = i < lines.length
+        ? RegExp(r'^(#{1,6})\s+(.+)$').firstMatch(lines[i].trim())
+        : null;
+    if (headingMatch == null) {
+      return NotePreview(body: plainText(visible));
+    }
+    final heading = plainText(headingMatch.group(2)!);
+    final rest = lines.skip(i + 1).join('\n');
+    return NotePreview(heading: heading, body: plainText(rest));
+  }
+}
+
+/// A compact, display-only split of note content for preview surfaces.
+class NotePreview {
+  final String? heading;
+  final String body;
+  const NotePreview({this.heading, required this.body});
 }
 
 /// A target is an exact offset in a particular editor snapshot, never a global

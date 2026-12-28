@@ -107,4 +107,31 @@ void main() {
     final targets = noteInsertionTargets('# Real\n```\n## code\n```\n## Next');
     expect(targets.map((t) => t.label), ['End of note', 'Real', 'Next']);
   });
+
+  test('preview splits a leading heading from the rest, both markdown-free',
+      () {
+    final preview = NoteSourceDocument.preview(
+      '## New knowledge\n\nCore types include int, float, str, bool.',
+    );
+    expect(preview.heading, 'New knowledge');
+    expect(preview.body, 'Core types include int, float, str, bool.');
+  });
+
+  test('preview has no heading when content starts with a plain paragraph',
+      () {
+    final preview = NoteSourceDocument.preview('Just a plain note body.');
+    expect(preview.heading, isNull);
+    expect(preview.body, 'Just a plain note body.');
+  });
+
+  test('preview strips bullet/bold/link syntax from the body', () {
+    final preview = NoteSourceDocument.preview(
+      '- **Ownership** is checked at compile time [Source](https://example.com)',
+    );
+    expect(preview.heading, isNull);
+    expect(
+      preview.body,
+      'Ownership is checked at compile time',
+    );
+  });
 }

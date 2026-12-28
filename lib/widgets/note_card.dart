@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import '../models/note.dart';
+import '../services/note_source_document.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
 import 'glass/glass_surface.dart';
@@ -120,12 +121,39 @@ class _NoteCardState extends State<NoteCard>
                   ),
                   if (widget.note.content.isNotEmpty) ...[
                     const SizedBox(height: 6),
-                    Text(
-                      widget.note.content,
-                      style: AppTextStyles.bodyMedium,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
+                    Builder(builder: (context) {
+                      final preview = NoteSourceDocument.preview(
+                        widget.note.content,
+                      );
+                      if (preview.heading == null) {
+                        return Text(
+                          preview.body,
+                          style: AppTextStyles.bodyMedium,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        );
+                      }
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            preview.heading!,
+                            style: AppTextStyles.excerptSource,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          if (preview.body.isNotEmpty) ...[
+                            const SizedBox(height: 2),
+                            Text(
+                              preview.body,
+                              style: AppTextStyles.bodyMedium,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ],
+                        ],
+                      );
+                    }),
                   ],
                   if (widget.note.tags.isNotEmpty) ...[
                     const SizedBox(height: 10),
