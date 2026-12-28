@@ -58,4 +58,39 @@ void main() {
     );
     expect((padding.padding as EdgeInsets).left, 0.0);
   });
+
+  testWidgets(
+      'consecutive bullets sit tight; a bullet right after a heading keeps its gap',
+      (tester) async {
+    const content = '# Section\n\n'
+        '- First bullet.\n'
+        '- Second bullet.\n'
+        '- Third bullet.';
+
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(body: NoteReadingView(content: content)),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    double topPaddingFor(int index) => (tester
+            .widget<Padding>(
+              find.descendant(
+                of: find.byKey(ValueKey('note-passage-$index')),
+                matching: find.byType(Padding),
+              ),
+            )
+            .padding as EdgeInsets)
+        .top;
+
+    // Block 0 is the heading, block 1 is the first bullet right after it -
+    // that transition keeps its normal spacing.
+    final headingToFirstBullet = topPaddingFor(1);
+    // Blocks 2 and 3 are bullets stacked directly on another bullet - those
+    // should be visibly tighter, not spaced the same as a block transition.
+    final bulletToBullet = topPaddingFor(2);
+
+    expect(bulletToBullet, lessThan(headingToFirstBullet));
+  });
 }

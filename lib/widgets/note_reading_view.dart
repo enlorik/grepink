@@ -448,6 +448,14 @@ class _NoteReadingViewState extends State<NoteReadingView> {
     final indent = originalList?.indent ??
         (isListContinuation ? previousList.indent : 0);
     final continuationInset = isListContinuation ? 24.0 : 0.0;
+    // Two adjacent list items read as one tight list, like any normal
+    // document - the per-passage top padding below exists for spacing
+    // *between* unrelated blocks (a heading before a list, a paragraph
+    // after one), not for separating a bullet from the bullet right above
+    // it. Collapsing it here relies on the line's own leading for the gap,
+    // instead of stacking that leading on top of a fixed padding too.
+    final isConsecutiveListItem =
+        !editing && originalList != null && previousList != null;
     if (canEdit && widget.onAddBelow != null) {
       content = Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -502,7 +510,7 @@ class _NoteReadingViewState extends State<NoteReadingView> {
         child: Padding(
           padding: EdgeInsets.fromLTRB(
             indent * 8.0 + continuationInset,
-            4,
+            isConsecutiveListItem ? 0 : 4,
             0,
             4,
           ),
