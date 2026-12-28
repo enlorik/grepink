@@ -86,7 +86,10 @@ class _SourcePageReaderState extends State<SourcePageReader> {
       selectable: true,
       sizedImageBuilder: (config) => Text(config.alt ?? 'Image'),
       styleSheet: style,
-      syntaxHighlighter: CodeBlockSyntaxHighlighter(style.code!),
+      syntaxHighlighter: CodeBlockSyntaxHighlighter(
+        style.code!,
+        fencedCodeLanguages(text),
+      ),
     );
   }
 

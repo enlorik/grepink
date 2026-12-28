@@ -422,7 +422,10 @@ class _NoteReadingViewState extends State<NoteReadingView> {
                 ),
               ),
               styleSheet: markdownStyle,
-              syntaxHighlighter: CodeBlockSyntaxHighlighter(markdownStyle.code!),
+              syntaxHighlighter: CodeBlockSyntaxHighlighter(
+                markdownStyle.code!,
+                fencedCodeLanguages(body),
+              ),
             ),
           );
         },
