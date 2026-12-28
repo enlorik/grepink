@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:grepink/models/grounded_answer.dart';
 import 'package:grepink/services/note_source_document.dart';
@@ -89,7 +90,9 @@ void main() {
         NoteSourceDocument.sources(document).single.url,
         'https://example.com',
       );
-      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
       await tester.pump();
       expect(find.byType(TextField), findsNothing);
       expect(

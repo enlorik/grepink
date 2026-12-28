@@ -340,7 +340,14 @@ class _NoteReadingViewState extends State<NoteReadingView> {
               maxLines: null,
               style: style,
               keyboardType: TextInputType.multiline,
-              textInputAction: TextInputAction.done,
+              // `done` made plain Enter submit (via onSubmitted) and exit
+              // edit mode instead of starting a new line - exactly the
+              // behavior a real word processor doesn't have, and a real,
+              // reproducible way to silently lose whatever was typed right
+              // after. Finishing the edit explicitly is Escape/Ctrl+Enter
+              // (see the CallbackShortcuts above); plain Enter should just
+              // write a newline, like every other multiline editor.
+              textInputAction: TextInputAction.newline,
               decoration: const InputDecoration(
                 isCollapsed: true,
                 contentPadding: EdgeInsets.zero,
@@ -351,7 +358,6 @@ class _NoteReadingViewState extends State<NoteReadingView> {
                 hintText: 'Write…',
               ),
               onChanged: _emit,
-              onSubmitted: (_) => _finish(),
               onTapOutside: (_) => _editorFocus.unfocus(),
             ),
           ),
