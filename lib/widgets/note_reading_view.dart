@@ -448,6 +448,12 @@ class _NoteReadingViewState extends State<NoteReadingView> {
     final indent = originalList?.indent ??
         (isListContinuation ? previousList.indent : 0);
     final continuationInset = isListContinuation ? 24.0 : 0.0;
+    // Two bullets in a row should read as one tight list, not as separate
+    // paragraphs - so only give the block its usual top gap when it isn't
+    // directly continuing the list above it.
+    final isConsecutiveListItem =
+        !editing && originalList != null && previousList != null;
+    final topPadding = isConsecutiveListItem ? 0.0 : 4.0;
     if (canEdit && widget.onAddBelow != null) {
       content = Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -502,7 +508,7 @@ class _NoteReadingViewState extends State<NoteReadingView> {
         child: Padding(
           padding: EdgeInsets.fromLTRB(
             indent * 8.0 + continuationInset,
-            4,
+            topPadding,
             0,
             4,
           ),
