@@ -450,9 +450,12 @@ class _NoteReadingViewState extends State<NoteReadingView> {
     final continuationInset = isListContinuation ? 24.0 : 0.0;
     // Two bullets in a row should read as one tight list, not as separate
     // paragraphs - so only give the block its usual top gap when it isn't
-    // directly continuing the list above it.
-    final isConsecutiveListItem =
-        !editing && originalList != null && previousList != null;
+    // directly continuing the list above it. A blank line between two
+    // bullets is a deliberate loose list and keeps the normal gap.
+    final isConsecutiveListItem = !editing &&
+        originalList != null &&
+        previousList != null &&
+        !block.gapBefore;
     final topPadding = isConsecutiveListItem ? 0.0 : 4.0;
     if (canEdit && widget.onAddBelow != null) {
       content = Row(
@@ -626,6 +629,48 @@ class _NoteReadingViewState extends State<NoteReadingView> {
     );
   }
 
+  // Rebuilds the displayed block list while a passage is being edited,
+  // keeping every block's source range stable (see the comment at the call
+  // site) while still reporting an accurate [NoteDocumentBlock.gapBefore]
+  // for each one. Parsing `_before`/`_after` in isolation can't tell a real
+  // blank line from the single newline that always separates them from the
+  // edited block, so gaps are looked up from a parse of the unedited
+  // original text instead and keyed by each block's original start offset.
+  List<NoteDocumentBlock> _editingBlocks() {
+    final original = '$_before$_original$_after';
+    final gapByStart = {
+      for (final b in noteDocumentBlocks(original)) b.start: b.gapBefore,
+    };
+    final shift =
+        _before.length + _editPrefix.length + _editor.text.length + _editLinks.length;
+    return [
+      ...noteDocumentBlocks(_before)
+          .where((b) => b.markdown.trim().isNotEmpty)
+          .map((b) => NoteDocumentBlock(
+                b.start,
+                b.end,
+                b.markdown,
+                gapBefore: gapByStart[b.start] ?? b.gapBefore,
+              )),
+      NoteDocumentBlock(
+        _editing!.start,
+        _editing!.end,
+        '$_editPrefix${_editor.text}$_editLinks',
+        gapBefore: gapByStart[_editing!.start] ?? false,
+      ),
+      ...noteDocumentBlocks(_after)
+          .where((b) => b.markdown.trim().isNotEmpty)
+          .map(
+            (b) => NoteDocumentBlock(
+              shift + b.start,
+              shift + b.end,
+              b.markdown,
+              gapBefore: gapByStart[_editing!.end + b.start] ?? b.gapBefore,
+            ),
+          ),
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
     return LayoutBuilder(
@@ -640,33 +685,7 @@ class _NoteReadingViewState extends State<NoteReadingView> {
         // Keep surrounding blocks stable while the active passage changes length.
         var blocks = _editing == null
             ? noteDocumentBlocks(source)
-            : [
-                ...noteDocumentBlocks(
-                  _before,
-                ).where((b) => b.markdown.trim().isNotEmpty),
-                NoteDocumentBlock(
-                  _editing!.start,
-                  _editing!.end,
-                  '$_editPrefix${_editor.text}$_editLinks',
-                ),
-                ...noteDocumentBlocks(_after)
-                    .where((b) => b.markdown.trim().isNotEmpty)
-                    .map(
-                      (b) => NoteDocumentBlock(
-                        _before.length +
-                            _editPrefix.length +
-                            _editor.text.length +
-                            _editLinks.length +
-                            b.start,
-                        _before.length +
-                            _editPrefix.length +
-                            _editor.text.length +
-                            _editLinks.length +
-                            b.end,
-                        b.markdown,
-                      ),
-                    ),
-              ];
+            : _editingBlocks();
         // Keep generated link directories in storage, with a compact reader entry.
         if (_noteSources().isNotEmpty && _editing == null) {
           final directory = blocks.indexWhere(

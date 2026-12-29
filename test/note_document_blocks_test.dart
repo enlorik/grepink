@@ -41,4 +41,24 @@ void main() {
       expect(noteDocumentBlocks(ordinary).length, 2);
     },
   );
+  test(
+    'gapBefore marks blocks that follow a genuinely blank line, not just a line break',
+    () {
+      const tight = '- First\n- Second';
+      final tightBlocks = noteDocumentBlocks(tight);
+      expect(tightBlocks[0].gapBefore, isFalse);
+      expect(tightBlocks[1].gapBefore, isFalse);
+
+      const loose = '- First\n\n- Second';
+      final looseBlocks = noteDocumentBlocks(loose);
+      expect(looseBlocks[0].gapBefore, isFalse);
+      expect(looseBlocks[1].gapBefore, isTrue);
+
+      const headingThenList = '# Title\n\n- First\n- Second';
+      final headingBlocks = noteDocumentBlocks(headingThenList);
+      expect(headingBlocks[0].gapBefore, isFalse);
+      expect(headingBlocks[1].gapBefore, isTrue);
+      expect(headingBlocks[2].gapBefore, isFalse);
+    },
+  );
 }
