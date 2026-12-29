@@ -129,40 +129,36 @@ class NoteSourceDocument {
   }
 
   static String visibleMarkdown(String content) {
-    var fenced = false;
-    final clean = normalizeMarkdownLists(content.replaceAll(_metadata, '').trim())
+    // Fenced code blocks must never be seen by the display-only rewrites
+    // below, so their content can never be mistaken for note prose no matter
+    // what it contains (including lines that look like a different fence
+    // type). Pull every fence out into an opaque placeholder up front, run
+    // the rewrites on the fence-free text, then put the original fence text
+    // back verbatim.
+    final fences = _FenceExtraction.extract(
+      content.replaceAll(_metadata, '').trim(),
+    );
+    // Legacy drafts wrapped provider list markers in another bullet.
+    // This is display-only and deliberately leaves thematic breaks intact.
+    final clean = normalizeMarkdownLists(fences.text)
         .split('\n')
-        .map((line) {
-          if (RegExp(r'^\s{0,3}(`{3,}|~{3,})').hasMatch(line)) fenced = !fenced;
-          if (fenced) return line;
-          // Legacy drafts wrapped provider list markers in another bullet.
-          // This is display-only and deliberately leaves thematic breaks intact.
-          return line.replaceFirstMapped(
+        .map(
+          (line) => line.replaceFirstMapped(
             RegExp(r'^(\s*)[-+*]\s+([-+*]\s+)(?=[^\s*+\-])'),
             (m) => '${m[1]}${m[2]}',
-          );
-        })
+          ),
+        )
         .join('\n');
     // Older generated drafts split a bold phrase across two list items at a
     // sentence boundary. Join that narrowly identified display fragment while
     // retaining both source links and leaving stored/exported Markdown alone.
     final lines = clean.split('\n');
     final repairedLines = <String>[];
-    String? codeFence;
     final fragments = RegExp(
       r'^(\s*[-+*]\s+\*\*[^\n*]*?\[Source(?: \d+)?\]\([^\n]+\))\n[-+*]\s+([^\n]*?\*\*[^\n]*)$',
     );
     for (var i = 0; i < lines.length; i++) {
-      final marker = RegExp(r'^\s{0,3}(`{3,}|~{3,})').firstMatch(lines[i]);
-      if (marker != null) {
-        final type = marker[1]![0];
-        if (codeFence == null) {
-          codeFence = type;
-        } else if (codeFence == type) {
-          codeFence = null;
-        }
-      }
-      final match = codeFence == null && i + 1 < lines.length
+      final match = i + 1 < lines.length
           ? fragments.firstMatch('${lines[i]}\n${lines[i + 1]}')
           : null;
       if (match != null) {
@@ -174,23 +170,19 @@ class NoteSourceDocument {
     }
     final repaired = repairedLines.join('\n');
     // Existing drafts used a plain source directory; render compact links
-    // without rewriting the saved note or losing its original URLs. Skip
-    // fenced code lines so literal "- text — https://..." content inside a
-    // code block isn't rewritten into a link.
+    // without rewriting the saved note or losing its original URLs.
     final directoryLink = RegExp(r'^- (.+) — (https?://\S+)\s*$');
-    var fence = false;
-    return repaired
+    final linked = repaired
         .split('\n')
-        .map((line) {
-          if (RegExp(r'^\s{0,3}(`{3,}|~{3,})').hasMatch(line)) fence = !fence;
-          if (fence) return line;
-          return line.replaceFirstMapped(
+        .map(
+          (line) => line.replaceFirstMapped(
             directoryLink,
             (m) =>
                 '- [${m[1]!.replaceAll('[', '').replaceAll(']', '')}](<${m[2]}>)',
-          );
-        })
+          ),
+        )
         .join('\n');
+    return fences.restore(linked);
   }
 
   /// Strips markdown syntax markers (citation suffixes, links, list/heading
@@ -227,6 +219,66 @@ class NoteSourceDocument {
     final heading = plainText(headingMatch.group(2)!);
     final rest = lines.skip(i + 1).join('\n');
     return NotePreview(heading: heading, body: plainText(rest));
+  }
+}
+
+/// Pulls every fenced code block out of a document into an opaque
+/// placeholder so later display-only text rewrites can never see (and
+/// therefore never corrupt) fence content, then restores the original fence
+/// text verbatim once those rewrites are done. Open/close fences are matched
+/// by marker character (backtick vs tilde), the same rule Markdown itself
+/// uses, so a tilde-fence-shaped line inside a backtick-fenced block's own
+/// content can't be mistaken for the block's closing fence. An unterminated
+/// trailing fence is kept rather than dropped.
+class _FenceExtraction {
+  final String text;
+  final List<String> _blocks;
+  const _FenceExtraction._(this.text, this._blocks);
+
+  static final _fenceMarker = RegExp(r'^\s{0,3}(`{3,}|~{3,})');
+
+  static _FenceExtraction extract(String content) {
+    final output = <String>[];
+    final blocks = <String>[];
+    String? openMarker;
+    List<String>? current;
+    for (final line in content.split('\n')) {
+      final marker = _fenceMarker.firstMatch(line);
+      if (openMarker == null) {
+        if (marker != null) {
+          openMarker = marker[1]![0];
+          current = [line];
+        } else {
+          output.add(line);
+        }
+        continue;
+      }
+      current!.add(line);
+      if (marker != null && marker[1]![0] == openMarker) {
+        blocks.add(current.join('\n'));
+        output.add(_placeholder(blocks.length - 1));
+        openMarker = null;
+        current = null;
+      }
+    }
+    if (current != null) {
+      blocks.add(current.join('\n'));
+      output.add(_placeholder(blocks.length - 1));
+    }
+    return _FenceExtraction._(output.join('\n'), blocks);
+  }
+
+  // Private-use-area characters can't appear in ordinary note text and
+  // don't match any character class used by this file's other regexes, so
+  // this token can never collide with real content or get rewritten itself.
+  static String _placeholder(int index) => '\uE000$index\uE000';
+
+  String restore(String rewritten) {
+    var result = rewritten;
+    for (var i = 0; i < _blocks.length; i++) {
+      result = result.replaceAll(_placeholder(i), _blocks[i]);
+    }
+    return result;
   }
 }
 
