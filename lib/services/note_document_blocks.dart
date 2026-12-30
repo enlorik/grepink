@@ -6,18 +6,35 @@ class NoteDocumentBlock {
   final int start;
   final int end;
   final String markdown;
-  const NoteDocumentBlock(this.start, this.end, this.markdown);
+  /// Whether a genuinely blank line (not just the newline separating two
+  /// adjacent lines) sits between the previous block and this one.
+  final bool gapBefore;
+  const NoteDocumentBlock(
+    this.start,
+    this.end,
+    this.markdown, {
+    this.gapBefore = false,
+  });
 }
 
 List<NoteDocumentBlock> noteDocumentBlocks(String source) {
   final blocks = <NoteDocumentBlock>[];
   var start = 0;
   var offset = 0;
+  var gapBeforeCurrent = false;
   String? fence;
   void flush(int end) {
     if (end > start && source[end - 1] == '\n') end--;
     if (end > start && source.substring(start, end).trim().isNotEmpty) {
-      blocks.add(NoteDocumentBlock(start, end, source.substring(start, end)));
+      blocks.add(
+        NoteDocumentBlock(
+          start,
+          end,
+          source.substring(start, end),
+          gapBefore: gapBeforeCurrent,
+        ),
+      );
+      gapBeforeCurrent = false;
     }
   }
 
@@ -35,6 +52,7 @@ List<NoteDocumentBlock> noteDocumentBlocks(String source) {
       if (line.trim().isEmpty) {
         flush(offset);
         start = (offset + line.length + 1).clamp(0, source.length);
+        gapBeforeCurrent = true;
       } else if (MarkdownListLine.parse(line) != null ||
           RegExp(r'^[ \t]*[-+*•●◦▪]\s*$').hasMatch(line)) {
         flush(offset);
@@ -59,7 +77,12 @@ List<NoteDocumentBlock> noteDocumentBlocks(String source) {
         fragments.hasMatch(source.substring(block.start, blocks[i + 1].end))) {
       final end = blocks[++i].end;
       result.add(
-        NoteDocumentBlock(block.start, end, source.substring(block.start, end)),
+        NoteDocumentBlock(
+          block.start,
+          end,
+          source.substring(block.start, end),
+          gapBefore: block.gapBefore,
+        ),
       );
     } else {
       result.add(block);
