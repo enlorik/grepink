@@ -77,6 +77,51 @@ void main() {
         '- Rust — https://example.com\n'
         '```');
   });
+  test(
+      'a tilde-fence-shaped line inside a backtick-fenced block cannot '
+      'desync the real fence boundary', () {
+    const document = '```\n'
+        '# example of tilde fences:\n'
+        '~~~\n'
+        '- Rust — https://example.com\n'
+        '```';
+    expect(NoteSourceDocument.visibleMarkdown(document), document);
+  });
+
+  test('an unterminated trailing fence is kept, not dropped', () {
+    const document = 'Intro\n\n```\n- Rust — https://example.com';
+    expect(NoteSourceDocument.visibleMarkdown(document), document);
+  });
+
+  test(
+      'multiple fenced blocks in one document still let real content '
+      'between them get linkified', () {
+    const document = '```\n'
+        '- Rust — https://example.com\n'
+        '```\n\n'
+        '- Rust — https://example.com\n\n'
+        '```\n'
+        '- Rust — https://example.com\n'
+        '```';
+    expect(
+      NoteSourceDocument.visibleMarkdown(document),
+      '```\n'
+      '- Rust — https://example.com\n'
+      '```\n\n'
+      '- [Rust](<https://example.com>)\n\n'
+      '```\n'
+      '- Rust — https://example.com\n'
+      '```',
+    );
+  });
+
+  test('a fenced block with a language tag stays literal', () {
+    const document = '```python\n'
+        '- Rust — https://example.com\n'
+        '```';
+    expect(NoteSourceDocument.visibleMarkdown(document), document);
+  });
+
   test('duplicate heading names have distinct insertion locations', () {
     const content = '# Types\n\nOld\n\n## More\n\nOne\n\n## More\n\nTwo';
     final targets = noteInsertionTargets(content);
