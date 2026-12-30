@@ -405,8 +405,10 @@ class NoteEditorScreenState extends ConsumerState<NoteEditorScreen> {
                               padding: const EdgeInsets.fromLTRB(24, 8, 24, 4),
                               child: Center(
                                 child: ConstrainedBox(
-                                  constraints: const BoxConstraints(
-                                    maxWidth: 720,
+                                  constraints: BoxConstraints(
+                                    maxWidth: constraints.maxWidth < 1000
+                                        ? double.infinity
+                                        : 900,
                                   ),
                                   child: _buildTitleField(),
                                 ),

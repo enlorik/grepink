@@ -716,7 +716,11 @@ class _NoteReadingViewState extends State<NoteReadingView> {
                 padding: const EdgeInsets.fromLTRB(24, 12, 24, 64),
                 child: Center(
                   child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 720),
+                    constraints: BoxConstraints(
+                      maxWidth: constraints.maxWidth < 1000
+                          ? double.infinity
+                          : 900,
+                    ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
