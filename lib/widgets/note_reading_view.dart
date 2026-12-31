@@ -474,7 +474,17 @@ class _NoteReadingViewState extends State<NoteReadingView> {
         originalList != null &&
         previousList != null &&
         !block.gapBefore;
-    final topPadding = isConsecutiveListItem ? 0.0 : 4.0;
+    // A fenced code block's hard-edged box reads as "touching" whatever
+    // sits right below it at the normal 4px passage gap - give it more
+    // breathing room so a following link or paragraph doesn't look like
+    // it's still inside the code block.
+    final previousIsFencedCodeBlock = previousBlock != null &&
+        RegExp(r'^\s{0,3}(`{3,}|~{3,})').hasMatch(previousBlock.markdown);
+    final topPadding = isConsecutiveListItem
+        ? 0.0
+        : previousIsFencedCodeBlock
+            ? 16.0
+            : 4.0;
     if (canEdit && widget.onAddBelow != null) {
       content = Row(
         crossAxisAlignment: CrossAxisAlignment.start,
