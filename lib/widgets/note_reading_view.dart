@@ -18,6 +18,21 @@ import 'evidence_workspace.dart';
 import '../services/note_source_document.dart';
 import '../theme/app_colors.dart';
 
+/// A numbered marker alone on its own line - e.g. imported from a `<li>`
+/// that wraps only a nested list, with no text of its own - reads as one
+/// list item together with the plain-text line directly below it. Parse
+/// the two lines as if the marker and its text sat on the same source
+/// line, without rewriting the stored source or loosening
+/// [MarkdownListLine.parse]'s own whitespace-after-marker rule.
+MarkdownListLine? _bareNumberedMarkerList(String source) {
+  final bareLine = RegExp(r'^[ \t]*\d{1,9}[.)][ \t]*\n').firstMatch(source);
+  if (bareLine == null) return null;
+  final breakAt = source.indexOf('\n');
+  return MarkdownListLine.parse(
+    '${source.substring(0, breakAt)} ${source.substring(breakAt + 1)}',
+  );
+}
+
 /// A source range that just landed in the document, paired with a
 /// [generation] token so the same range inserted twice still re-triggers
 /// the fade-in highlight instead of being treated as unchanged.
@@ -306,8 +321,10 @@ class _NoteReadingViewState extends State<NoteReadingView> {
     NoteDocumentBlock? previousBlock,
   ]) {
     final visible = NoteSourceDocument.visibleMarkdown(block.markdown);
-    final originalList = MarkdownListLine.parse(block.markdown);
-    final list = MarkdownListLine.parse(visible);
+    final originalList = MarkdownListLine.parse(block.markdown) ??
+        _bareNumberedMarkerList(block.markdown);
+    final list =
+        MarkdownListLine.parse(visible) ?? _bareNumberedMarkerList(visible);
     final body = list?.body ?? visible;
     final urls = _urls(body);
     final editing = _editing?.start == block.start;
@@ -438,7 +455,8 @@ class _NoteReadingViewState extends State<NoteReadingView> {
     // - a deliberate "headline + explanation" look instead of an arbitrary
     // mix of bulleted and unbulleted lines for closely related content.
     final previousList = previousBlock != null
-        ? MarkdownListLine.parse(previousBlock.markdown)
+        ? MarkdownListLine.parse(previousBlock.markdown) ??
+            _bareNumberedMarkerList(previousBlock.markdown)
         : null;
     final isSpecialBlock = RegExp(
       r'^\s{0,3}(#{1,6}\s|`{3,}|~{3,}|>|\|)',
