@@ -54,7 +54,8 @@ List<NoteDocumentBlock> noteDocumentBlocks(String source) {
         start = (offset + line.length + 1).clamp(0, source.length);
         gapBeforeCurrent = true;
       } else if (MarkdownListLine.parse(line) != null ||
-          RegExp(r'^[ \t]*[-+*•●◦▪]\s*$').hasMatch(line)) {
+          RegExp(r'^[ \t]*[-+*•●◦▪]\s*$').hasMatch(line) ||
+          RegExp(r'^[ \t]*\d{1,9}[.)]\s*$').hasMatch(line)) {
         flush(offset);
         start = offset;
       }

@@ -61,4 +61,14 @@ void main() {
       expect(headingBlocks[2].gapBefore, isFalse);
     },
   );
+  test(
+    'a bare numbered marker with nothing else on its line starts its own block',
+    () {
+      const source = '2. Second top-level point\n1.\nFirst step explanation goes here.';
+      final blocks = noteDocumentBlocks(source);
+      expect(blocks.length, 2);
+      expect(blocks[0].markdown, '2. Second top-level point');
+      expect(blocks[1].markdown, '1.\nFirst step explanation goes here.');
+    },
+  );
 }
